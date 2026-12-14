@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Khidmat UI (approved mock)</title>
+<style>
+/* ---------- Tokens: Raasta's approved mock, unchanged ---------- */
+:root{
+  --window-bg:#f3f3f3; --layer-bg:#f9f9f9; --card-bg:#fdfdfd; --card-bg-secondary:#f6f6f6;
+  --card-stroke:#e5e5e5; --divider:#00000012; --control-stroke:#0000001f;
+  --text:#1b1b1b; --text-secondary:#616161; --text-disabled:#0000005c;
+  --accent:#7d3c8f; --on-accent:#ffffff;
+  --success-fg:#0f7b0f; --success-bg:#dff6dd;
+  --warning-fg:#9d5d00; --warning-bg:#fff4ce;
+  --error-fg:#c42b1c; --error-bg:#fde7e9;
+  --info-bg:#f6f6f6; --subtle-hover:#0000000a; --subtle-press:#00000012;
+  --page:#e2e2e2; --page-text:#3a3a3a; --frame-stroke:#00000024;
+  --menu-bg:#f9f9f9; --taskbar:#eeeeee; --wall:#cfd6de;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme=light]){
+    --window-bg:#202020; --layer-bg:#282828; --card-bg:#2d2d2d; --card-bg-secondary:#282828;
+    --card-stroke:#1c1c1c; --divider:#ffffff15; --control-stroke:#ffffff1f;
+    --text:#ffffff; --text-secondary:#c5c5c5; --text-disabled:#ffffff5d;
+    --accent:#d2a4e2; --on-accent:#000000;
+    --success-fg:#6ccb5f; --success-bg:#393d1b;
+    --warning-fg:#fce100; --warning-bg:#433519;
+    --error-fg:#ff99a4; --error-bg:#442726;
+    --info-bg:#2b2b2b; --subtle-hover:#ffffff0f; --subtle-press:#ffffff17;
+    --page:#121212; --page-text:#d0d0d0; --frame-stroke:#ffffff26;
+    --menu-bg:#2c2c2c; --taskbar:#1c1c1c; --wall:#2a3340;
+    color-scheme:dark;
+  }
+}
+:root[data-theme=dark]{
+  --window-bg:#202020; --layer-bg:#282828; --card-bg:#2d2d2d; --card-bg-secondary:#282828;
+  --card-stroke:#1c1c1c; --divider:#ffffff15; --control-stroke:#ffffff1f;
+  --text:#ffffff; --text-secondary:#c5c5c5; --text-disabled:#ffffff5d;
+  --accent:#d2a4e2; --on-accent:#000000;
+  --success-fg:#6ccb5f; --success-bg:#393d1b;
+  --warning-fg:#fce100; --warning-bg:#433519;
+  --error-fg:#ff99a4; --error-bg:#442726;
+  --info-bg:#2b2b2b; --subtle-hover:#ffffff0f; --subtle-press:#ffffff17;
+  --page:#121212; --page-text:#d0d0d0; --frame-stroke:#ffffff26;
+  --menu-bg:#2c2c2c; --taskbar:#1c1c1c; --wall:#2a3340;
+  color-scheme:dark;
+}
+/* Settings › "Use the Windows accent colour": the Windows accent replaces plum (stand-in: Windows' default blue). */
+html:root[data-accent=windows]{--accent:#0067c0; --on-accent:#ffffff}
+@media (prefers-color-scheme: dark){html:root:not([data-theme=light])[data-accent=windows]{--accent:#4cc2ff; --on-accent:#000000}}
+html:root[data-theme=dark][data-accent=windows]{--accent:#4cc2ff; --on-accent:#000000}
+
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{
+  background:var(--page); color:var(--page-text);
+  font-family:"Segoe UI Variable Text","Segoe UI Variable","Segoe UI",system-ui,sans-serif;
+  font-size:14px; line-height:20px; -webkit-font-smoothing:antialiased;
+}
+button,input{font:inherit;color:inherit}
+.num{font-variant-numeric:tabular-nums}
+
+/* ---------- Mock page chrome (not part of the app) ---------- */
+.mockbar{padding:16px 16px 8px; display:flex; flex-direction:column; gap:6px}
+.mockbar h1{font-size:16px; font-weight:600; margin:0 0 4px; line-height:22px}
+.ctrl-line{display:flex; flex-wrap:wrap; align-items:center; gap:6px}
+.ctrl-line .lbl{font-size:12px; width:52px; opacity:.75; flex:none}
+.pill{height:28px; padding:0 10px; border-radius:4px; border:1px solid var(--frame-stroke); background:transparent; color:var(--page-text); font-size:12px; cursor:pointer}
+.pill:hover{background:var(--subtle-hover)}
+.pill[aria-pressed=true]{background:var(--accent); color:var(--on-accent); border-color:transparent}
+.pill:focus-visible{outline:2px solid var(--page-text); outline-offset:2px}
+.stage{padding:8px 16px 40px}
+
+/* ---------- Window shell (Raasta) ---------- */
+.win{position:relative; display:flex; flex-direction:column; overflow:hidden; background:var(--window-bg); color:var(--text); border:1px solid var(--frame-stroke); border-radius:8px}
+.kwin{width:440px; height:560px}
+.kwin.small{width:400px; height:420px}
+.tbar{flex:none; height:32px; display:flex; align-items:center; gap:8px; padding-left:12px; user-select:none}
+.tbar .name{font-size:12px}
+.tbar .sp{flex:1}
+.cap{width:46px; height:100%; display:grid; place-items:center; border:0; background:none; color:var(--text); cursor:pointer; padding:0}
+.cap:hover{background:var(--subtle-hover)}
+.cap.close:hover{background:#c42b1c; color:#fff}
+.logo{display:block; flex:none}
+
+/* ---------- Controls (Raasta) ---------- */
+.btn{height:32px; padding:0 12px; border-radius:4px; border:1px solid var(--control-stroke); background:var(--card-bg); font-size:14px; cursor:pointer; white-space:nowrap; display:inline-flex; align-items:center; justify-content:center; gap:8px; flex:none}
+.btn:hover{background:var(--card-bg-secondary)}
+.btn.accent{background:var(--accent); color:var(--on-accent); border-color:transparent}
+.btn.accent:hover{filter:brightness(1.06)}
+.btn:disabled{color:var(--text-disabled); cursor:default; background:var(--card-bg); pointer-events:none}
+.btn.accent:disabled{background:var(--text-disabled); color:var(--card-bg)}
+.btn.sm{height:28px; font-size:13px; padding:0 10px}
+.ibtn{width:32px; height:32px; border-radius:4px; border:0; background:transparent; display:grid; place-items:center; cursor:pointer; color:var(--text-secondary); flex:none; padding:0}
+.ibtn:hover{background:var(--subtle-hover); color:var(--text)}
+.ibtn[aria-expanded=true]{background:var(--subtle-press); color:var(--text)}
+.link{border:0; background:none; padding:0; color:var(--text); text-decoration:underline; text-decoration-color:var(--accent); text-underline-offset:3px; cursor:pointer; font-size:13px; line-height:18px}
+.sw{position:relative; width:40px; height:20px; border-radius:10px; border:1px solid var(--text-secondary); background:transparent; padding:0; cursor:pointer; flex:none}
+.sw::after{content:""; position:absolute; top:3px; left:3px; width:12px; height:12px; border-radius:6px; background:var(--text-secondary); transition:left .12s ease-out}
+.sw.on{background:var(--accent); border-color:var(--accent)}
+.sw.on::after{left:22px; top:2px; width:14px; height:14px; border-radius:7px; background:var(--on-accent)}
+.sw:disabled{cursor:default; border-color:var(--text-disabled)}
+.sw:disabled::after{background:var(--text-disabled)}
+.sw.on:disabled{background:var(--text-disabled); border-color:transparent}
+.sw.on:disabled::after{background:var(--card-bg)}
+.btn:focus-visible,.ibtn:focus-visible,.sw:focus-visible,.cap:focus-visible,.link:focus-visible,.mi:focus-visible,.srow.click:focus-visible{outline:2px solid var(--text); outline-offset:2px}
+.field{width:100%; height:32px; padding:0 10px; border-radius:4px; border:1px solid var(--control-stroke); border-bottom-color:var(--text-secondary); background:var(--card-bg); font-size:14px; outline:none}
+.field:focus{border-bottom:2px solid var(--accent)}
+.bar{height:3px; position:relative; overflow:hidden; border-radius:1.5px}
+.bar::before{content:""; position:absolute; left:0; right:0; top:1px; height:1px; background:var(--text-secondary); opacity:.5}
+.bar i{position:absolute; top:0; left:0; height:3px; border-radius:1.5px; background:var(--accent)}
+.bar.ind i{width:30%; animation:ind 1.6s linear infinite}
+@keyframes ind{from{left:-30%} to{left:100%}}
+
+/* ---------- Views ---------- */
+.view{flex:1; min-height:0; display:flex; flex-direction:column; position:relative}
+.hdr{flex:none; position:relative; display:flex; align-items:center; gap:8px; padding:8px 16px 14px}
+.hdr .ttl{flex:1; min-width:0}
+.hdr h2{margin:0; font-size:20px; line-height:28px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.hdr .sub{font-size:12px; line-height:16px; color:var(--text-secondary)}
+.hdr .back{margin-left:-8px}
+.hdr .hbar{position:absolute; left:0; right:0; bottom:0}
+.scroll{flex:1; min-height:0; overflow:auto; padding:0 16px 16px}
+.scroll::-webkit-scrollbar{width:8px} .scroll::-webkit-scrollbar-thumb{background:var(--control-stroke); border-radius:4px}
+.sec{font-size:14px; line-height:20px; font-weight:600; margin:0; padding:20px 0 8px}
+.scroll > .sec:first-child{padding-top:2px}
+.foot{flex:none; padding:12px 16px 16px; border-top:1px solid var(--divider)}
+.foot .btn{width:100%}
+
+/* The one idea: each section is one card, rows divided by hairlines */
+.card{background:var(--card-bg); border:1px solid var(--card-stroke); border-radius:6px; overflow:hidden}
+.card > * + *{border-top:1px solid var(--divider)}
+.srow{position:relative; min-height:60px; padding:10px 8px 10px 16px; display:flex; flex-direction:column; justify-content:center}
+.srow.click{cursor:pointer}
+.srow.click:hover{background:var(--subtle-hover)}
+.rm{display:flex; align-items:center; gap:12px; min-width:0}
+.rm .ic{flex:none; width:20px; display:grid; place-items:center; color:var(--text)}
+.rm .txt{flex:1; min-width:0}
+.rm .ctl{flex:none; display:flex; align-items:center; gap:12px}
+.t{font-size:14px; line-height:20px}
+.d{font-size:12px; line-height:16px; color:var(--text-secondary)}
+.clip{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.st{display:inline-flex; align-items:center; gap:6px; font-size:12px; line-height:16px; white-space:nowrap}
+.dot{width:8px; height:8px; border-radius:4px; flex:none; background:currentColor}
+.st.run{color:var(--success-fg)} .st.stop{color:var(--text-secondary)} .st.busy{color:var(--accent)} .st.err{color:var(--error-fg)}
+.st.busy .dot{animation:pulse 1s ease-in-out infinite alternate}
+@keyframes pulse{from{opacity:1} to{opacity:.3}}
+.rerr{margin:6px 8px 0 32px; font-size:12px; line-height:16px; color:var(--error-fg)}
+.rerr .link,.ferr .link{font-size:12px; line-height:16px; color:var(--error-fg); text-decoration-color:var(--error-fg); margin-left:6px; white-space:nowrap}
+.rstep{margin-top:4px; font-size:12px; line-height:16px; color:var(--text)}
+.rstep.ok{color:var(--success-fg); display:flex; align-items:center; gap:4px}
+.rbar{position:absolute; left:16px; right:16px; bottom:5px}
+.blk{padding:16px}
+.blk .t + .d{margin-top:2px}
+.blk .btn{margin-top:12px}
+.login{display:flex; align-items:center; gap:8px; font-size:12px; line-height:16px; color:var(--text-secondary); padding:2px 0 8px}
+.login .link{font-size:12px; line-height:16px}
+.inst{font-size:14px; color:var(--text-secondary); white-space:nowrap; padding-right:8px}
+.links{display:flex; flex-wrap:wrap; gap:8px 20px}
+.tone-err{color:var(--error-fg)}
+
+/* Tooltips */
+.tiphost{position:relative; display:inline-flex}
+.tip{position:absolute; z-index:30; top:calc(100% + 6px); right:0; display:none; font-size:12px; line-height:16px; padding:6px 8px; background:var(--menu-bg); border:1px solid var(--frame-stroke); border-radius:4px; color:var(--text); white-space:nowrap; box-shadow:0 4px 12px rgba(0,0,0,.14); pointer-events:none}
+.tiphost:hover .tip,.tip.show{display:block}
+
+/* Menus (Windows 11 context menu, Raasta) */
+.menu{background:var(--menu-bg); border:1px solid var(--frame-stroke); border-radius:8px; padding:4px; color:var(--text); box-shadow:0 8px 16px rgba(0,0,0,.14)}
+.pop{position:absolute; z-index:15; min-width:208px}
+.mi{width:100%; height:32px; display:flex; align-items:center; gap:12px; padding:0 12px; border:0; border-radius:4px; background:none; font-size:14px; white-space:nowrap; text-align:left; cursor:pointer; color:var(--text)}
+.mi:hover:not(:disabled){background:var(--subtle-hover)}
+.mi:disabled{color:var(--text-disabled); cursor:default}
+.msep{height:1px; background:var(--divider); margin:4px 0}
+.mhost{display:block; position:relative}
+.mhost .tip{right:calc(100% + 10px); left:auto; top:4px}
+
+/* Dialog (Raasta) */
+.smoke{position:absolute; inset:0; background:rgba(0,0,0,.4); display:grid; place-items:center; z-index:20}
+.dlg{width:calc(100% - 32px); max-width:420px; background:var(--layer-bg); color:var(--text); border:1px solid var(--card-stroke); border-radius:8px; overflow:hidden; box-shadow:0 8px 16px rgba(0,0,0,.14)}
+.dlg-b{padding:20px}
+.dlg h4{margin:0 0 10px; font-size:20px; line-height:28px; font-weight:600; overflow-wrap:anywhere}
+.dlg p{margin:0; font-size:14px; line-height:20px; overflow-wrap:anywhere}
+.dlg-f{display:flex; gap:8px; padding:16px 20px; background:var(--card-bg-secondary); border-top:1px solid var(--card-stroke)}
+.dlg-f .btn{flex:1}
+.dlg-f.three .btn{flex:none; min-width:72px}
+.dlg-f .grow{flex:1}
+.fld{display:flex; flex-direction:column; gap:4px}
+.fld + .fld{margin-top:12px}
+.fld label{font-size:14px; line-height:20px}
+.pw{display:flex; gap:4px; align-items:center}
+.pw .field{flex:1; min-width:0}
+.ferr{margin-top:10px; font-size:13px; line-height:18px; color:var(--error-fg)}
+
+/* Tray (Raasta) */
+.desk{width:440px; max-width:100%; background:var(--wall); border:1px solid var(--frame-stroke); border-radius:8px; padding:24px 16px 16px; display:flex; flex-direction:column; gap:16px}
+.tray{display:flex; flex-direction:column; gap:6px; align-items:flex-end}
+.tray .menu{min-width:240px}
+.taskbar{align-self:stretch; height:40px; background:var(--taskbar); border:1px solid var(--frame-stroke); border-radius:6px; display:flex; align-items:center; justify-content:flex-end; gap:4px; padding:0 8px; color:var(--text); font-size:12px}
+.tray-ic{position:relative; width:32px; height:32px; display:grid; place-items:center; border-radius:4px; background:var(--subtle-hover)}
+.tray-ic .tg{position:absolute; right:1px; bottom:1px; width:13px; height:13px; border-radius:7px; display:grid; place-items:center; border:1.5px solid var(--taskbar); color:#fff}
+.clock{text-align:right; line-height:15px; padding:0 4px; font-variant-numeric:tabular-nums}
+.tray-tip{font-size:12px; padding:6px 10px; background:var(--menu-bg); border:1px solid var(--frame-stroke); border-radius:4px; color:var(--text); box-shadow:0 4px 12px rgba(0,0,0,.14)}
+
+@media (prefers-reduced-motion: reduce){
+  .bar.ind i{animation:none; width:40%; left:30%}
+  .st.busy .dot{animation:none}
+  .sw::after{transition:none}
+}
+</style>
+</head>
+<body>
+<div class="mockbar">
+  <h1>Khidmat UI (approved mock)</h1>
+  <div class="ctrl-line" id="c-view"><span class="lbl">View</span></div>
+  <div class="ctrl-line" id="c-state"><span class="lbl">State</span></div>
+  <div class="ctrl-line" id="c-step" hidden><span class="lbl">Step</span></div>
+  <div class="ctrl-line" id="c-theme"><span class="lbl">Theme</span></div>
+  <div class="ctrl-line" id="c-size"><span class="lbl">Size</span></div>
+</div>
+<div class="stage" id="stage"></div>
+
+<script>
+/* ---------- Icons: 20-unit outline, Raasta style ---------- */
+const P = {
+  database:'<ellipse cx="10" cy="5.5" rx="5.5" ry="2.5"/><path d="M4.5 5.5v9c0 1.4 2.5 2.5 5.5 2.5s5.5-1.1 5.5-2.5v-9M4.5 10c0 1.4 2.5 2.5 5.5 2.5s5.5-1.1 5.5-2.5"/>',
+  bolt:'<path d="M11.2 2.5 4.8 11h5l-1 6.5 6.4-8.5h-5z"/>',
+  chevL:'<path d="m12 5-5 5 5 5"/>',
+  gear:'<circle cx="10" cy="10" r="2.4"/><path d="M8.6 2.8h2.8l.4 2 1.5.9 1.9-.7 1.4 2.4-1.5 1.3v1.8l1.5 1.3-1.4 2.4-1.9-.7-1.5.9-.4 2H8.6l-.4-2-1.5-.9-1.9.7-1.4-2.4 1.5-1.3V9.1L3.4 7.8l1.4-2.4 1.9.7 1.5-.9z"/>',
+  plus:'<path d="M10 4.5v11M4.5 10h11"/>',
+  more:'<circle cx="5" cy="10" r=".6" fill="currentColor"/><circle cx="10" cy="10" r=".6" fill="currentColor"/><circle cx="15" cy="10" r=".6" fill="currentColor"/>',
+  refresh:'<path d="M15.5 10a5.5 5.5 0 1 1-1.7-4M15.5 3.5V7H12"/>',
+  eye:'<path d="M2.5 10S5.3 5 10 5s7.5 5 7.5 5-2.8 5-7.5 5-7.5-5-7.5-5z"/><circle cx="10" cy="10" r="2.2"/>',
+  eyeOff:'<path d="M2.5 10S5.3 5 10 5s7.5 5 7.5 5-2.8 5-7.5 5-7.5-5-7.5-5z"/><circle cx="10" cy="10" r="2.2"/><path d="m4 3.5 12 13"/>',
+  code:'<path d="m7 6-4 4 4 4M13 6l4 4-4 4M11 4.5l-2 11"/>',
+  table:'<rect x="3" y="4" width="14" height="12" rx="1.5"/><path d="M3 8h14M3 12h14M8 8v8"/>',
+  check:'<path d="m5 10.5 3.2 3.2L15 6.8"/>',
+  min:'<path d="M5 10h10"/>', max:'<rect x="5.5" y="5.5" width="9" height="9" rx="1"/>', close:'<path d="m5.5 5.5 9 9M14.5 5.5l-9 9"/>'
+};
+function ic(n, s=20, sw=1.25){
+  return `<svg width="${s}" height="${s}" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n]}</svg>`;
+}
+/* Khidmat logo (brand/khidmat-logo.svg): خ with a switch for its dot, on the plum tile. Brand colour, not the accent. */
+function logo(s){
+  return `<svg class="logo" width="${s}" height="${s}" viewBox="0 0 32 32" aria-hidden="true"><rect x="1" y="1" width="30" height="30" rx="8" fill="#7d3c8f"/>
+    <path d="M9.5 12.2C13 10.6 17 13 22 11L13.2 16.4C8.6 19.4 9.6 25.6 15.4 25.8C18.4 25.9 20.8 24.8 22.6 23.4" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="11.6" y="4.6" width="8.8" height="4.4" rx="2.2" fill="#fff"/><circle cx="18.2" cy="6.8" r="1.3" fill="#7d3c8f"/></svg>`;
+}
+const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+
+/* ---------- Content ---------- */
+const SVC = {
+  pg:{id:'pg', name:'PostgreSQL 18', icon:'database', ver:'18.1', port:5432, client:'psql.exe', user:'postgres', pass:'postgres', folder:'C:\\Program Files\\PostgreSQL\\18\\data'},
+  mysql:{id:'mysql', name:'MySQL 8.4', icon:'database', ver:'8.4.7', port:3306, client:'mysql.exe', user:'root', pass:'root-local', folder:'C:\\ProgramData\\Khidmat\\mysql\\data'},
+  redis:{id:'redis', name:'Redis (Memurai)', icon:'bolt', ver:'4.1.2', port:6379, client:'memurai-cli.exe', folder:'C:\\Program Files\\Memurai'}
+};
+const TOOLS = {
+  php:{id:'php', name:'PHP 8.4', icon:'code', line:'8.4.15 · Composer 2.9.2'},
+  dbeaver:{id:'dbeaver', name:'DBeaver', icon:'table', line:'25.3.0'}
+};
+const DBS = {
+  pg:[
+    {n:'chunker', owner:'postgres', size:'1.2 GB', ch:'Changed just now'},
+    {n:'chunker_eval_2026_embeddings_backup', owner:'postgres', size:'312 MB', ch:'Changed 2026-10-02'},
+    {n:'dipgos_dev', owner:'dipgos', size:'84 MB', ch:'Changed 2 h ago', login:'dipgos', pass:'dipgos-dev-2026'},
+    {n:'dipgos_test', owner:'dipgos', size:'9 MB', ch:'No changes seen yet', login:'dipgos', pass:'dipgos-dev-2026'},
+    {n:'legacy_crm', owner:'crm_app', size:'56 MB', ch:'Changed 14 d ago', login:'crm_app', pass:'crm2019', failed:true},
+    {n:'postgres', owner:'postgres', size:'7 MB', ch:'Changed 14 d ago'}
+  ],
+  mysql:[
+    {n:'laravel_app', size:'640 KB', ch:'No changes seen yet'},
+    {n:'shop_local', size:'48 MB', ch:'Changed 5 min ago'},
+    {n:'wordpress', size:'22 MB', ch:'Changed 3 d ago'}
+  ],
+  redis:[{n:'db0', keys:'1,284 keys'}, {n:'db1', keys:'1 key'}]
+};
+const CATALOG = [
+  {id:'pg', name:'PostgreSQL 18', icon:'database', desc:'With pgvector. Port 5432.'},
+  {id:'mysql', name:'MySQL 8.4 LTS', icon:'database', desc:'Port 3306.'},
+  {id:'redis', name:'Redis (Memurai)', icon:'bolt', desc:'Redis-compatible. Port 6379. The free edition stops every 10 days; start it again here.'},
+  {id:'php', name:'PHP 8.4', icon:'code', desc:'With Composer and the common extensions.'},
+  {id:'dbeaver', name:'DBeaver Community', icon:'table', desc:'Database client for all of the above.'}
+];
+const STEPS = ['Waiting for permission…','Installing Visual Studio Build Tools (once, about 3 GB)…','Downloading and installing…','Setting up…','Building pgvector…'];
+const ERRS = {
+  port: v => `Port ${v.port} is in use by another program.`,
+  time: () => `It didn't start in time.`,
+  denied: () => `Khidmat can't control this service yet. Use Set up.`,
+  other: () => `It stopped with an error.`
+};
+const ADD_ERRS = {
+  uac:`Permission wasn't given.`,
+  winget:`Windows Package Manager (winget) is missing. Install "App Installer" from the Microsoft Store.`,
+  other:`Couldn't install. MSI exited with code 1603 (fatal error during installation).`
+};
+
+const VIEWS = [['services','Services'],['databases','Databases'],['add','Add'],['settings','Settings'],['tray','Tray menu']];
+const STATES = {
+  services:[['populated','Populated'],['allstopped','All stopped'],['err-port','Error: port taken'],['err-time','Error: didn’t start in time'],['err-denied','Error: access denied'],['err-other','Error: other'],['notsetup','Installed, not set up'],['helper','Helper running'],['copied','Copied'],['empty','No services'],['menu','⋯ menu, DBeaver missing'],['dlg-svc','Uninstall dialog: service'],['dlg-tool','Uninstall dialog: tool']],
+  databases:[['pg','PostgreSQL'],['mysql','MySQL'],['redis','Redis'],['reading','Reading'],['stopped','Server stopped'],['empty','Empty'],['missing','Client missing'],['loginfail','Server login failed'],['timeout','Timed out'],['rowmenu','Row ⋯ menu'],['dlg-server','Login dialog: server'],['dlg-db','Login dialog: database'],['dlg-failed','Login dialog: failed']],
+  add:[['default','Default'],['installing','Installing'],['done','Done'],['err-uac','Error: permission'],['err-winget','Error: winget missing'],['err-other','Error: other']],
+  settings:[['default','Default']],
+  tray:[['menu','Menu'],['changing','Menu while starting/stopping'],['none','Nothing running'],['tips','Tooltips']]
+};
+
+/* ---------- State ---------- */
+const S = {view:'services', state:{services:'populated', databases:'pg', add:'default', settings:'default', tray:'menu'}, step:0, theme:'system', size:'big', menu:null, dlg:null};
+let LS, LD, LA, LT, TR;
+let timers = [];
+function later(fn, ms=1000){ timers.push(setTimeout(()=>{ fn(); render(); }, ms)); }
+function clearTimers(){ timers.forEach(clearTimeout); timers = []; }
+const svc = (id, st, x={}) => ({...SVC[id], st, err:null, line:null, copied:false, ...x});
+const clone = o => JSON.parse(JSON.stringify(o));
+
+function presetServices(k){
+  let s = [svc('pg','running'), svc('mysql','stopped'), svc('redis','starting')], t = ['php','dbeaver'];
+  switch(k){
+    case 'allstopped': s = [svc('pg','stopped'), svc('mysql','stopped'), svc('redis','stopped')]; break;
+    case 'err-port':   s[0] = svc('pg','error',{err:'port'}); s[2] = svc('redis','running'); break;
+    case 'err-time':   s[1] = svc('mysql','error',{err:'time'}); s[2] = svc('redis','stopped'); break;
+    case 'err-denied': s[2] = svc('redis','error',{err:'denied'}); break;
+    case 'err-other':  s[1] = svc('mysql','error',{err:'other'}); s[2] = svc('redis','stopped'); break;
+    case 'notsetup':   s[1] = svc('mysql','notsetup'); s[2] = svc('redis','stopped'); break;
+    case 'helper':     s[1] = svc('mysql','helper',{line:'Setting up…'}); s[2] = svc('redis','stopped'); break;
+    case 'copied':     s[0].copied = true; s[2] = svc('redis','stopped'); break;
+    case 'empty':      s = []; t = []; break;
+    case 'menu':       t = ['php']; s[2] = svc('redis','stopped'); break;
+    case 'dlg-svc': case 'dlg-tool': s[2] = svc('redis','stopped'); break;
+  }
+  LS = {svcs:s, tools:t.map(x => ({...TOOLS[x]}))};
+  S.menu = k==='menu' ? {kind:'svc', id:'pg', tip:true} : null;
+  S.dlg = k==='dlg-svc' ? {kind:'uninstall', target:'svc', id:'pg'} : k==='dlg-tool' ? {kind:'uninstall', target:'tool', id:'php'} : null;
+}
+function presetDb(k, svcId){
+  const id = svcId || (['mysql','redis'].includes(k) ? k : 'pg');
+  const mode = {stopped:'stopped', empty:'empty', missing:'missing', loginfail:'loginfail', timeout:'timeout'}[k] || 'list';
+  LD = {svc:id, mode, reading:k==='reading', hideList:false, dbs:clone(DBS[id])};
+  S.menu = k==='rowmenu' ? {kind:'db', id:'dipgos_dev'} : null;
+  S.dlg = k==='dlg-server' ? {kind:'login', target:'server'}
+        : k==='dlg-db' ? {kind:'login', target:'db', db:'dipgos_dev'}
+        : k==='dlg-failed' ? {kind:'login', target:'db', db:'dipgos_dev', failed:true, shown:true} : null;
+}
+function presetAdd(k){
+  LA = {st:{pg:'installed', mysql:'install', redis:'install', php:'install', dbeaver:'installed'}, job:null, err:null};
+  if(k==='installing'){ LA.st.pg = 'install'; LA.job = {id:'pg', step:S.step}; }
+  if(k==='done'){ LA.st.pg = 'install'; LA.job = {id:'pg', done:true}; }
+  if(k.startsWith('err-')) LA.err = {id:'mysql', kind:k.slice(4)};
+  S.menu = null; S.dlg = null;
+}
+let WINACC = false;
+function presetSettings(){ LT = {stopOnQuit:true, startWithWin:false, winAccent:WINACC}; S.menu = null; S.dlg = null; }
+function presetTray(k){
+  const m = {menu:['running','stopped','stopped'], changing:['stopping','starting','running'], none:['stopped','stopped','stopped'], tips:['running','stopped','stopped']}[k];
+  TR = ['pg','mysql','redis'].map((id,i) => ({id, name:SVC[id].name, st:m[i]}));
+  S.menu = null; S.dlg = null;
+}
+function loadPreset(v){
+  const k = S.state[v];
+  ({services:presetServices, databases:presetDb, add:presetAdd, settings:presetSettings, tray:presetTray})[v](k);
+}
+
+/* ---------- Window ---------- */
+function winHtml(){
+  const body = {services:servicesView, databases:dbView, add:addView, settings:settingsView}[S.view]();
+  return `<div class="win kwin ${S.size==='small'?'small':''}" role="application" aria-label="Khidmat">
+    <div class="tbar">${logo(16)}<span class="name">Khidmat</span><span class="sp"></span>
+      <button class="cap" aria-label="Minimize" title="Minimize">${ic('min',14,1)}</button><button class="cap" aria-label="Maximize" title="Maximize">${ic('max',14,1)}</button><button class="cap close" aria-label="Close" title="Close">${ic('close',14,1)}</button></div>
+    <div class="view">${body}</div>
+    ${S.menu ? menuHtml() : ''}
+    ${S.dlg ? dlgHtml() : ''}
+  </div>`;
+}
+const backBtn = () => `<button class="ibtn back" aria-label="Back" title="Back" data-act="back">${ic('chevL')}</button>`;
+const moreBtn = (kind, id, name) => {
+  const open = S.menu && S.menu.kind===kind && S.menu.id===id;
+  return `<button class="ibtn" data-act="menu" data-kind="${kind}" data-id="${esc(id)}" data-anchor="${kind}:${esc(id)}" aria-label="More for ${esc(name)}" title="More for ${esc(name)}" aria-haspopup="menu" aria-expanded="${!!open}">${ic('more')}</button>`;
+};
+
+/* Services */
+function servicesView(){
+  const n = LS.svcs.filter(v => v.st==='running').length;
+  const count = n===0 ? 'Nothing running' : `${n} running`;
+  const stoppable = LS.svcs.filter(v => v.st==='running' || v.st==='starting').length;
+  const rows = LS.svcs.length
+    ? LS.svcs.map(svcRow).join('')
+    : `<div class="blk"><div class="t">No services yet.</div><div class="d">Add PostgreSQL, MySQL or Redis to get started.</div></div>`;
+  const tools = LS.tools.length ? `<h3 class="sec">Tools</h3><div class="card">${LS.tools.map(toolRow).join('')}</div>` : '';
+  return `<div class="hdr"><div class="ttl"><h2>Khidmat</h2><div class="sub num">${count}</div></div>
+      <button class="btn" data-act="stopall" ${stoppable?'':'disabled'}>Stop all</button>
+      <button class="ibtn" aria-label="Add services and tools" title="Add services and tools" data-act="nav" data-to="add">${ic('plus')}</button>
+      <button class="ibtn" aria-label="Settings" title="Settings" data-act="nav" data-to="settings">${ic('gear')}</button></div>
+    <div class="scroll"><h3 class="sec">Services</h3><div class="card">${rows}</div>${tools}</div>`;
+}
+function svcRow(v){
+  const busy = v.st==='starting' || v.st==='stopping';
+  const on = v.st==='running' || v.st==='starting';
+  const W = {running:['run','Running'], stopped:['stop','Stopped'], starting:['busy','Starting…'], stopping:['busy','Stopping…'], error:['err','Error']}[v.st];
+  const line = v.st==='notsetup' ? 'Installed · not set up yet' : v.st==='helper' ? v.line : v.copied ? 'Copied' : `${v.ver} · port ${v.port}`;
+  let right = '';
+  if(v.st==='notsetup') right = `<button class="btn accent sm" data-act="setup" data-id="${v.id}">Set up</button>`;
+  else if(v.st==='error' && v.err==='denied') right = `<span class="st err"><i class="dot"></i>Error</span><button class="btn accent sm" data-act="setup" data-id="${v.id}">Set up</button>`;
+  else if(v.st!=='helper') right = `<span class="st ${W[0]}"><i class="dot"></i>${W[1]}</span>
+      <button class="sw ${on?'on':''}" role="switch" aria-checked="${on}" aria-label="${v.name}" ${busy?'disabled':''} data-act="toggle" data-id="${v.id}"></button>`;
+  const err = v.st==='error' && v.err ? `<div class="rerr">${ERRS[v.err](v)}<button class="link" data-act="noop">Details</button></div>` : '';
+  const bar = v.st==='helper' ? `<div class="bar ind rbar"><i></i></div>` : '';
+  return `<div class="srow click" tabindex="0" data-act="opendb" data-id="${v.id}" aria-label="${v.name}, open databases">
+    <div class="rm"><span class="ic">${ic(v.icon)}</span>
+      <div class="txt"><div class="t clip">${v.name}</div><div class="d clip num">${line}</div></div>
+      <div class="ctl">${right}${v.st==='helper' ? '' : moreBtn('svc', v.id, v.name)}</div></div>${err}${bar}</div>`;
+}
+function toolRow(t){
+  return `<div class="srow"><div class="rm"><span class="ic">${ic(t.icon)}</span>
+    <div class="txt"><div class="t clip">${t.name}</div><div class="d clip num">${t.line}</div></div>
+    <div class="ctl">${moreBtn('tool', t.id, t.name)}</div></div></div>`;
+}
+
+/* Databases */
+function dbView(){
+  const v = SVC[LD.svc], live = LS.svcs.find(x => x.id===LD.svc);
+  const name = v.name;
+  let body = '';
+  const loginLine = LD.svc==='redis' ? '' : `<div class="login">Signed in as ${v.user}<button class="link" data-act="editserver">Edit</button></div>`;
+  const msg = (t, d, btn) => `<div class="card"><div class="blk"><div class="t">${t}</div>${d?`<div class="d">${d}</div>`:''}${btn||''}</div></div>`;
+  switch(LD.mode){
+    case 'stopped': body = msg(`${name} is stopped.`, '', `<button class="btn accent" data-act="startsvc">Start ${name}</button>`); break;
+    case 'empty': body = loginLine + msg('No databases yet.', 'Create one in DBeaver, then press Refresh.'); break;
+    case 'missing': body = msg(`Can't find ${v.client}. Reinstall ${name} from Add.`); break;
+    case 'loginfail': body = msg(`Khidmat couldn't sign in as ${v.user}.`, '', `<button class="btn" data-act="editserver">Edit login</button>`); break;
+    case 'timeout': body = msg(`${name} didn't answer in 5 seconds.`, '', `<button class="btn" data-act="refresh">Try again</button>`); break;
+    default:
+      if(LD.hideList) body = '';
+      else if(!LD.dbs.length) body = loginLine + msg('No databases yet.', 'Create one in DBeaver, then press Refresh.');
+      else body = loginLine + `<div class="card">${LD.dbs.map(dbRow).join('')}</div>`;
+  }
+  return `<div class="hdr">${backBtn()}<div class="ttl"><h2>${name}</h2><div class="sub num">Databases · 127.0.0.1:${v.port}</div></div>
+      <button class="ibtn" aria-label="Refresh" title="Refresh" data-act="refresh">${ic('refresh')}</button>
+      ${LD.reading ? `<div class="bar ind hbar"><i></i></div>` : ''}</div>
+    <div class="scroll">${body}</div>`;
+}
+function dbRow(d){
+  let line;
+  if(d.copied) line = 'Copied';
+  else if(d.failed) line = `<span class="tone-err">Login failed for ${d.login}</span>`;
+  else if(LD.svc==='redis') line = d.keys;
+  else line = [LD.svc==='pg' ? `Owner ${d.owner}` : null, d.size, d.ch, d.login ? `Login ${d.login}` : null].filter(Boolean).join(' · ');
+  return `<div class="srow"><div class="rm"><div class="txt"><div class="t clip" title="${esc(d.n)}">${esc(d.n)}</div><div class="d num">${line}</div></div>
+    <div class="ctl">${moreBtn('db', d.n, d.n)}</div></div></div>`;
+}
+
+/* Add */
+function addView(){
+  const busy = !!LA.job;
+  const rows = CATALOG.map(c => {
+    const job = LA.job && LA.job.id===c.id ? LA.job : null;
+    const err = LA.err && LA.err.id===c.id ? LA.err : null;
+    let right = '', under = '', bar = '';
+    if(job){
+      if(job.done) under = `<div class="rstep ok">${ic('check',16,1.5)}Done</div>`;
+      else { under = `<div class="rstep">${STEPS[job.step]}</div>`; bar = `<div class="bar ind rbar"><i></i></div>`; }
+    } else if(LA.st[c.id]==='installed') right = `<span class="inst">Installed</span>`;
+    else right = busy
+      ? `<span class="tiphost"><button class="btn accent sm" disabled>Install</button><span class="tip" role="tooltip">One install at a time</span></span>`
+      : `<button class="btn accent sm" data-act="install" data-id="${c.id}">Install</button>`;
+    const e = err ? `<div class="rerr">${esc(ADD_ERRS[err.kind])}<button class="link" data-act="noop">Details</button></div>` : '';
+    return `<div class="srow" style="${bar?'padding-bottom:16px':''}"><div class="rm"><span class="ic">${ic(c.icon)}</span>
+      <div class="txt"><div class="t">${c.name}</div><div class="d">${c.desc}</div>${under}</div>
+      ${right ? `<div class="ctl">${right}</div>` : ''}</div>${e}${bar}</div>`;
+  }).join('');
+  return `<div class="hdr">${backBtn()}<div class="ttl"><h2>Add services and tools</h2></div></div>
+    <div class="scroll"><div class="card">${rows}</div></div>`;
+}
+
+/* Settings */
+function settingsView(){
+  const sw = (k, label) => `<div class="srow"><div class="rm"><div class="txt"><div class="t">${label}</div></div>
+    <div class="ctl"><button class="sw ${LT[k]?'on':''}" role="switch" aria-checked="${LT[k]}" aria-label="${label}" data-act="setting" data-k="${k}"></button></div></div></div>`;
+  return `<div class="hdr">${backBtn()}<div class="ttl"><h2>Settings</h2></div></div>
+    <div class="scroll"><div class="card" style="margin-top:2px">${sw('stopOnQuit','Stop all services when Khidmat quits')}${sw('startWithWin','Start Khidmat with Windows, in the tray')}${sw('winAccent','Use the Windows accent colour')}</div>
+      <h3 class="sec">About</h3>
+      <div class="card"><div class="srow"><div class="t num">Khidmat 0.1.0</div></div>
+        <div class="srow"><div class="links"><button class="link" data-act="noop">Open log folder</button><button class="link" data-act="noop">Source on GitHub</button></div></div></div></div>`;
+}
+
+/* Menus */
+function menuHtml(){
+  const m = S.menu; let items = [];
+  if(m.kind==='svc'){
+    const hasDb = LS.tools.some(t => t.id==='dbeaver');
+    if(findSvc(m.id).st==='notsetup') items = [{t:'Open logs', op:'noop'}, '-', {t:'Uninstall…', op:'uninstall'}];
+    else { if(m.id!=='redis') items.push(hasDb ? {t:'Open in DBeaver', op:'noop'} : {t:'Open in DBeaver', dis:true, tip:'Install DBeaver from Add'});
+    items.push({t:'Copy connection URL', op:'copy'}, {t:'Open logs', op:'noop'}, '-', {t:'Uninstall…', op:'uninstall'}); }
+  } else if(m.kind==='tool'){
+    items = m.id==='php' ? [{t:'Open php.ini', op:'noop'}, {t:'Open PHP folder', op:'noop'}, '-', {t:'Uninstall…', op:'uninstall'}]
+                         : [{t:'Open DBeaver', op:'noop'}, '-', {t:'Uninstall…', op:'uninstall'}];
+  } else {
+    const d = LD.dbs.find(x => x.n===m.id);
+    if(LD.svc==='redis') items = [{t:'Copy connection URL', op:'dbcopy'}];
+    else {
+      items = [{t:'Open in DBeaver', op:'noop'}, {t:'Copy connection URL', op:'dbcopy'}, {t:'Edit login…', op:'editdb'}];
+      if(d && d.login) items.push({t:'Use server login', op:'useserver'});
+    }
+  }
+  return `<div class="menu pop" role="menu">${items.map(i => i==='-' ? '<div class="msep" role="separator"></div>'
+    : i.dis ? `<div class="mhost tiphost"><button class="mi" role="menuitem" disabled>${i.t}</button><span class="tip ${m.tip?'show':''}" role="tooltip">${i.tip}</span></div>`
+    : `<button class="mi" role="menuitem" data-act="mi" data-op="${i.op}">${i.t}</button>`).join('')}</div>`;
+}
+function placeMenu(){
+  const pop = document.querySelector('.pop'); if(!pop || !S.menu) return;
+  const a = document.querySelector(`[data-anchor="${S.menu.kind}:${CSS.escape(S.menu.id)}"]`);
+  const w = document.querySelector('.win'); if(!a || !w) return;
+  const ar = a.getBoundingClientRect(), wr = w.getBoundingClientRect();
+  let left = ar.right - wr.left - pop.offsetWidth, top = ar.bottom - wr.top + 2;
+  if(top + pop.offsetHeight > wr.height - 8) top = ar.top - wr.top - pop.offsetHeight - 2;
+  pop.style.left = Math.max(8, left) + 'px'; pop.style.top = Math.max(36, top) + 'px';
+}
+
+/* Dialogs */
+function dlgHtml(){
+  const d = S.dlg;
+  if(d.kind==='uninstall'){
+    const isSvc = d.target==='svc';
+    const it = isSvc ? LS.svcs.find(v => v.id===d.id) : LS.tools.find(t => t.id===d.id);
+    const text = !isSvc ? `This removes ${it.name} from this PC.` : it.id==='redis' ? `This removes Redis (Memurai). Its data is removed too.` : `This removes the program. Your data stays in ${esc(it.folder)}.`;
+    return `<div class="smoke"><div class="dlg" role="dialog" aria-modal="true" aria-label="Uninstall ${it.name}?"><div class="dlg-b"><h4>Uninstall ${it.name}?</h4><p>${text}</p></div>
+      <div class="dlg-f"><button class="btn accent" data-act="douninstall">Uninstall</button><button class="btn" data-act="closedlg">Cancel</button></div></div></div>`;
+  }
+  const v = SVC[LD.svc];
+  const db = d.target==='db' ? LD.dbs.find(x => x.n===d.db) : null;
+  const title = db ? `Login for ${db.n}` : `Login for ${v.name}`;
+  const user = db ? (db.login || '') : v.user, pass = db ? (db.pass || '') : v.pass;
+  const own = db && db.login;
+  return `<div class="smoke"><div class="dlg" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="dlg-b"><h4>${esc(title)}</h4>
+      <div class="fld"><label for="lu">User</label><input id="lu" class="field" value="${esc(user)}" autocomplete="off"></div>
+      <div class="fld"><label for="lp">Password</label><div class="pw"><input id="lp" class="field" type="${d.shown?'text':'password'}" value="${esc(pass)}" autocomplete="off">
+        <button class="ibtn" data-act="showpw" aria-label="Show password" title="Show password" aria-pressed="${!!d.shown}">${ic(d.shown?'eyeOff':'eye')}</button></div></div>
+      ${d.failed ? `<div class="ferr" role="alert">That login didn't work.</div>` : ''}</div>
+    <div class="dlg-f ${own?'three':''}">${own ? `<button class="btn" data-act="useserver">Use server login</button><span class="grow"></span>` : ''}<button class="btn accent" data-act="save">Save</button><button class="btn" data-act="closedlg">Cancel</button></div></div></div>`;
+}
+
+/* ---------- Tray ---------- */
+function badge(on){
+  return on ? `<span class="tg" style="background:var(--success-fg)">${'<svg width="9" height="9" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 6.2 2 2 4-4.2"/></svg>'}</span>`
+            : `<span class="tg" style="background:var(--text-secondary)"><svg width="9" height="9" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3.5 6h5"/></svg></span>`;
+}
+const taskbar = on => `<div class="taskbar"><span class="tray-ic">${logo(18)}${badge(on)}</span><span class="clock">14:32<br>14-12-2026</span></div>`;
+function trayHtml(){
+  const running = TR.filter(t => t.st==='running').length;
+  if(S.state.tray==='tips'){
+    const tip = (t, on) => `<div class="tray"><div class="tray-tip">${t}</div>${taskbar(on)}</div>`;
+    return `<div class="desk">${tip('Khidmat · nothing running', false)}${tip('Khidmat · 1 running', true)}${tip('Khidmat · stopping services…', true)}</div>`;
+  }
+  const items = TR.map(t => {
+    if(t.st==='starting' || t.st==='stopping') return `<button class="mi" disabled>${t.name} (${t.st}…)</button>`;
+    return `<button class="mi" data-act="trayitem" data-id="${t.id}">${t.st==='running' ? 'Stop' : 'Start'} ${t.name}</button>`;
+  }).join('');
+  return `<div class="desk"><div class="tray"><div class="menu" role="menu">${items}<div class="msep"></div>
+      <button class="mi" data-act="traystopall" ${TR.some(t => t.st==='running' || t.st==='starting')?'':'disabled'}>Stop all</button>
+      <button class="mi" data-act="trayopen">Open Khidmat</button><div class="msep"></div>
+      <button class="mi" data-act="noop">Quit</button></div>${taskbar(running>0)}</div></div>`;
+}
+
+/* ---------- Toolbar ---------- */
+function pills(id, list, cur, act){
+  const el = document.getElementById(id), lbl = el.querySelector('.lbl').outerHTML;
+  el.innerHTML = lbl + list.map(([k,l]) => `<button class="pill" data-act="${act}" data-k="${k}" aria-pressed="${k===cur}">${l}</button>`).join('');
+}
+function renderBar(){
+  pills('c-view', VIEWS, S.view, 'view');
+  pills('c-state', STATES[S.view], S.state[S.view], 'state');
+  const step = S.view==='add' && S.state.add==='installing';
+  document.getElementById('c-step').hidden = !step;
+  if(step) pills('c-step', STEPS.map((s,i) => [String(i), s]), String(S.step), 'step');
+  pills('c-theme', [['system','System'],['light','Light'],['dark','Dark']], S.theme, 'theme');
+  pills('c-size', [['big','440 × 560'],['small','400 × 420 (min)']], S.size, 'size');
+}
+
+let lastView = null;
+function render(){
+  if(WINACC) document.documentElement.setAttribute('data-accent','windows'); else document.documentElement.removeAttribute('data-accent');
+  const sc = document.querySelector('.scroll'), top = sc ? sc.scrollTop : 0;
+  renderBar();
+  document.getElementById('stage').innerHTML = S.view==='tray' ? trayHtml() : winHtml();
+  const sc2 = document.querySelector('.scroll');
+  if(sc2 && lastView===S.view) sc2.scrollTop = top;
+  if(sc2) sc2.addEventListener('scroll', () => { if(S.menu){ S.menu = null; render(); } }, {once:true, passive:true});
+  lastView = S.view;
+  placeMenu();
+}
+
+/* ---------- Actions ---------- */
+function findSvc(id){ return LS.svcs.find(v => v.id===id); }
+function toggle(v){
+  if(v.st==='running'){ v.st = 'stopping'; later(() => { v.st = 'stopped'; }); }
+  else { v.st = 'starting'; v.err = null; later(() => { v.st = 'running'; }); }
+}
+function openDb(id){
+  const v = findSvc(id);
+  S.view = 'databases'; S.menu = null; S.dlg = null;
+  if(v && v.st==='running'){ S.state.databases = ['mysql','redis'].includes(id) ? id : 'pg'; presetDb(S.state.databases); }
+  else { S.state.databases = 'stopped'; presetDb('stopped', id); }
+}
+function goBack(){ S.view = 'services'; S.menu = null; S.dlg = null; }
+function readList(hide){
+  LD.reading = true; LD.hideList = !!hide;
+  later(() => { LD.reading = false; LD.hideList = false; LD.mode = 'list'; }, 1200);
+}
+function runInstall(id){
+  LA.err = null;
+  const seq = id==='pg' ? [0,1,2,3,4] : [0,2,3];
+  LA.job = {id, step:seq[0]};
+  seq.forEach((s,i) => i && later(() => { LA.job.step = s; }, 1100*i));
+  later(() => { LA.job.done = true; }, 1100*seq.length);
+  later(() => {
+    LA.job = null; LA.st[id] = 'installed';
+    if(SVC[id] && !findSvc(id)){ LS.svcs.push(svc(id,'stopped')); LS.svcs.sort((a,b) => Object.keys(SVC).indexOf(a.id) - Object.keys(SVC).indexOf(b.id)); }
+    if(TOOLS[id] && !LS.tools.some(t => t.id===id)){ LS.tools.push({...TOOLS[id]}); LS.tools.sort((a,b) => a.id==='php' ? -1 : 1); }
+  }, 1100*seq.length + 2000);
+}
+
+function act(el){
+  const a = el.dataset.act, id = el.dataset.id, k = el.dataset.k;
+  switch(a){
+    case 'view': S.view = k; clearTimers(); loadPreset(k); break;
+    case 'state': S.state[S.view] = k; if(k==='installing') S.step = S.step||0; clearTimers(); loadPreset(S.view); break;
+    case 'step': S.step = +k; clearTimers(); loadPreset('add'); break;
+    case 'theme': S.theme = k; if(k==='system') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', k); break;
+    case 'size': S.size = k; break;
+    case 'nav': S.view = el.dataset.to; S.menu = null; if(S.view==='add' && !LA) presetAdd('default'); break;
+    case 'back': goBack(); break;
+    case 'opendb': openDb(id); break;
+    case 'toggle': toggle(findSvc(id)); break;
+    case 'stopall': LS.svcs.filter(v => v.st==='running').forEach(toggle);
+      LS.svcs.filter(v => v.st==='starting').forEach(v => { v.st = 'stopping'; later(() => { v.st = 'stopped'; }); }); break;
+    case 'setup': { const v = findSvc(id); v.st = 'helper'; v.line = 'Waiting for permission…';
+      later(() => { v.line = 'Setting up…'; }, 1200); later(() => { v.st = 'stopped'; v.line = null; }, 2600); break; }
+    case 'menu': {
+      const same = S.menu && S.menu.kind===el.dataset.kind && S.menu.id===id;
+      S.menu = same ? null : {kind:el.dataset.kind, id}; break; }
+    case 'mi': {
+      const m = S.menu, op = el.dataset.op; S.menu = null;
+      if(op==='copy'){ const v = findSvc(m.id); v.copied = true; later(() => { v.copied = false; }, 2000); }
+      if(op==='uninstall') S.dlg = {kind:'uninstall', target:m.kind==='svc'?'svc':'tool', id:m.id};
+      if(op==='dbcopy'){ const d = LD.dbs.find(x => x.n===m.id); d.copied = true; later(() => { d.copied = false; }, 2000); }
+      if(op==='editdb') S.dlg = {kind:'login', target:'db', db:m.id};
+      if(op==='useserver'){ const d = LD.dbs.find(x => x.n===m.id); d.login = null; d.failed = false; }
+      break; }
+    case 'douninstall': {
+      const d = S.dlg; S.dlg = null;
+      if(d.target==='svc') LS.svcs = LS.svcs.filter(v => v.id!==d.id); else LS.tools = LS.tools.filter(t => t.id!==d.id);
+      if(LA) LA.st[d.id] = 'install'; break; }
+    case 'closedlg': S.dlg = null; break;
+    case 'refresh': readList(false); break;
+    case 'startsvc': { const v = findSvc(LD.svc); if(v){ v.st = 'running'; v.err = null; } LD.mode = 'list'; readList(true); break; }
+    case 'editserver': S.dlg = {kind:'login', target:'server'}; break;
+    case 'showpw': {
+      S.dlg.shown = !S.dlg.shown; const inp = document.getElementById('lp');
+      inp.type = S.dlg.shown ? 'text' : 'password'; el.setAttribute('aria-pressed', S.dlg.shown); el.innerHTML = ic(S.dlg.shown ? 'eyeOff' : 'eye');
+      return; }
+    case 'save': {
+      const d = S.dlg; S.dlg = null;
+      if(d.target==='db'){ const db = LD.dbs.find(x => x.n===d.db); db.login = document.getElementById('lu').value || null; db.failed = false; }
+      else if(LD.mode==='loginfail'){ LD.mode = 'list'; readList(true); }
+      break; }
+    case 'useserver': { const db = LD.dbs.find(x => x.n===S.dlg.db); db.login = null; db.failed = false; S.dlg = null; break; }
+    case 'setting': LT[k] = !LT[k]; if(k==='winAccent') WINACC = LT[k]; break;
+    case 'install': runInstall(id); break;
+    case 'trayitem': { const t = TR.find(x => x.id===id), was = t.st;
+      t.st = was==='running' ? 'stopping' : 'starting'; later(() => { t.st = was==='running' ? 'stopped' : 'running'; }); break; }
+    case 'traystopall': TR.filter(t => t.st==='running' || t.st==='starting').forEach(t => { t.st = 'stopping'; later(() => { t.st = 'stopped'; }); }); break;
+    case 'trayopen': S.view = 'services'; break;
+    case 'noop': S.menu = null; break;
+  }
+  render();
+}
+
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-act]');
+  const inBar = e.target.closest('.mockbar');
+  if(S.menu && !inBar && !e.target.closest('.pop') && !(el && el.dataset.act==='menu')){ S.menu = null; render(); return; }
+  if(!el || el.disabled) return;
+  if(el.closest('.smoke') === null && document.querySelector('.smoke') && !inBar) return;
+  act(el);
+});
+document.addEventListener('keydown', e => {
+  if(e.key==='Escape'){
+    if(S.menu) S.menu = null;
+    else if(S.dlg) S.dlg = null;
+    else if(['databases','add','settings'].includes(S.view)) goBack();
+    else return;
+    render(); return;
+  }
+  if((e.key==='Enter' || e.key===' ') && e.target.classList && e.target.classList.contains('srow')){ e.preventDefault(); act(e.target); }
+});
+
+['services','databases','add','settings','tray'].forEach(v => loadPreset(v));
+/* Deep link for review: #view=databases&state=rowmenu&theme=dark&size=small&step=1 */
+const H = new URLSearchParams(location.hash.slice(1));
+if(H.get('view')) S.view = H.get('view');
+if(H.get('state')) S.state[S.view] = H.get('state');
+if(H.get('step')) S.step = +H.get('step');
+if(H.get('size')) S.size = H.get('size');
+if(H.get('theme')){ S.theme = H.get('theme'); if(S.theme!=='system') document.documentElement.setAttribute('data-theme', S.theme); }
+loadPreset(S.view);
+render();
+</script>
+</body>
+</html>
