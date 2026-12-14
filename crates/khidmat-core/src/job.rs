@@ -117,9 +117,6 @@ fn error_key(e: ErrorKey) -> &'static str {
     ERRORS.iter().find(|(x, _)| *x == e).map_or("", |(_, k)| k)
 }
 
-/// `elevate` returns this when the user declined the UAC prompt (`ERROR_CANCELLED`).
-pub const UAC_DECLINED: i32 = 1223;
-
 #[cfg(test)]
 mod tests {
     use super::*;

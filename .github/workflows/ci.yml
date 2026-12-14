@@ -52,9 +52,11 @@ jobs:
         run: cargo clippy -p khidmat-core --all-targets --locked -- -D warnings
       - name: Build (app, platform stubs)
         run: cargo build -p khidmat-app --locked
-      # D19: no Windows code outside the app's platform/ folder.
+      # D19: no OS-specific code outside the app's platform/ folder: no cfg(...)/cfg!(...) on windows, unix,
+      # target_os or target_family, no std::os::windows/unix, no windows_sys. main.rs's windows_subsystem line is
+      # the one exception.
       - name: OS code only in platform/
         run: |
-          if grep -rnE 'cfg\((not\()?(windows|target_os)|windows_sys' crates --include=*.rs | grep -v 'crates/khidmat-app/src/platform/' | grep -v 'cfg_attr(not(debug_assertions), windows_subsystem'; then
+          if grep -rnE 'cfg!?\(.*\b(windows|unix|target_os|target_family)\b|std::os::(windows|unix)|windows_sys' crates --include=*.rs | grep -v 'crates/khidmat-app/src/platform/' | grep -v 'cfg_attr(not(debug_assertions), windows_subsystem'; then
             echo "OS-specific code outside crates/khidmat-app/src/platform/"; exit 1
           fi

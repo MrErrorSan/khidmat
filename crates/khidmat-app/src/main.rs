@@ -19,7 +19,7 @@ use slint::winit_030::winit::window::{Theme, WindowAttributes};
 fn main() -> Result<(), slint::PlatformError> {
     let args: Vec<String> = std::env::args().skip(1).collect();
 
-    // ---- HOOK: the elevated helper (wave 3, `helper.rs`). First, before any Slint: it never opens a window. ----
+    // The elevated helper (`helper.rs`). First, before any Slint: it never opens a window.
     if let Some(i) = args.iter().position(|a| a == "--elevated") {
         let code = match args.get(i + 1) {
             Some(job) => helper::run(std::path::Path::new(job)),

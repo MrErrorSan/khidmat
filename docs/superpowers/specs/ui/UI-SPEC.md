@@ -155,7 +155,7 @@ Owner dipgos · 84 MB · Changed 2 h ago · Login dipgos
 | Empty | `No databases yet.` and `Create one in DBeaver, then press Refresh.` |
 | Client missing | `Can't find {psql.exe / mysql.exe / memurai-cli.exe}. Reinstall {name} from Add.` |
 | Server login failed | `Khidmat couldn't sign in as {user}.` and an `Edit login` button |
-| Timed out | `{name} didn't answer in 5 seconds.` and a `Try again` button |
+| Timed out | `{name} didn't answer in 5 seconds.` and a `Try again` button (2026-12-14, final review: also shown for a read error that is neither a refused login nor a stopped server, e.g. a dropped connection; Redis never shows Server login failed) |
 
 **Login dialog** (`Edit login…` on a database, or `Edit` on the server line)
 

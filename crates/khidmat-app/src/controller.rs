@@ -13,7 +13,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use khidmat_core::catalog::{self, Catalog, Engine, Item, Kind};
+use khidmat_core::catalog::{Catalog, Engine, Item, Kind};
 use khidmat_core::config::{Config, Login, State};
 use khidmat_core::conn::Conn;
 use khidmat_core::dbs::{self, ReadError};
@@ -24,8 +24,8 @@ use slint::{Timer, TimerMode};
 use crate::app::{self, App};
 use crate::platform::{self, ElevateError, Installed};
 use crate::view::{
-    self, AddError, AddItem, AddStep, Db, DbState, DialogModel, Glyph, HelperStep, Model, Page, RowError, Service,
-    SettingsModel, SvcShown, Tool, ToolKind,
+    self, AddError, AddItem, AddStep, Db, DbState, DialogModel, Glyph, HelperStep, Model, Page, Service, SettingsModel,
+    SvcShown, Tool, ToolKind,
 };
 
 /// D10: every 2 s while the window is open, every 15 s while only the tray is.
@@ -49,8 +49,6 @@ const STEP_WAIT: Duration = Duration::from_millis(250);
 const KEEP_JOBS: usize = 20;
 /// `ERROR_SERVICE_CANNOT_ACCEPT_CTRL`: a stop sent while it is still starting; tried again.
 const CANNOT_ACCEPT_CTRL: i32 = 1061;
-/// Where the PHP init step puts Composer.
-const COMPOSER_PHAR: &str = r"%LOCALAPPDATA%\Programs\composer\composer.phar";
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Pure logic (tested below)
@@ -100,13 +98,13 @@ pub fn after_poll(prev: Option<&SvcShown>, p: &Probe) -> Option<SvcShown> {
     match p {
         Probe::Absent => None,
         Probe::NotSetUp => Some(match prev {
-            Some(SvcShown::Error(RowError::AccessDenied)) => SvcShown::Error(RowError::AccessDenied),
+            Some(SvcShown::Error(SvcError::AccessDenied)) => SvcShown::Error(SvcError::AccessDenied),
             _ => SvcShown::NotSetUp,
         }),
         Probe::Ready(info) => {
             let now = shown_of(info.state);
             Some(match prev {
-                Some(SvcShown::Error(e)) if now == SvcShown::Stopped && *e != RowError::AccessDenied => {
+                Some(SvcShown::Error(e)) if now == SvcShown::Stopped && *e != SvcError::AccessDenied => {
                     SvcShown::Error(*e)
                 }
                 _ => now,
@@ -130,14 +128,13 @@ pub fn port_taken(listener: Option<u32>, own: Option<u32>) -> bool {
     matches!(listener, Some(p) if Some(p) != own)
 }
 
-/// A failed start's row error (UI-SPEC "Error lines"); the port is checked only when it can matter.
-pub fn start_error(e: &SvcError, port_taken: impl FnOnce() -> bool) -> RowError {
+/// A failed start's row error (UI-SPEC "Error lines", [`SvcError::line`]): another program on `port` turns any
+/// other failure into `PortTaken`; the port is checked only when it can matter.
+pub fn start_error(e: &SvcError, port: u16, port_taken: impl FnOnce() -> bool) -> SvcError {
     match e {
-        SvcError::AccessDenied => RowError::AccessDenied,
-        SvcError::Timeout => RowError::Timeout,
-        SvcError::PortTaken(_) => RowError::PortTaken,
-        _ if port_taken() => RowError::PortTaken,
-        _ => RowError::Other,
+        SvcError::AccessDenied | SvcError::Timeout | SvcError::PortTaken(_) => *e,
+        _ if port_taken() => SvcError::PortTaken(port),
+        _ => *e,
     }
 }
 
@@ -261,14 +258,15 @@ pub fn jobs_to_prune(mut stems: Vec<String>, keep: usize) -> Vec<String> {
     stems
 }
 
-/// A failed read → the Databases state (UI-SPEC "Databases › States"). An error the client gives at sign-in that
-/// isn't the password (a missing role or database) is the sign-in state too: `Edit login` is the fix.
-pub fn read_state(e: &ReadError) -> DbState {
+/// A failed read → the Databases state (UI-SPEC "Databases › States"). Only a sign-in error (`classify`: a wrong
+/// password, or a missing role or database) on an engine with logins is the sign-in state (`Edit login` is the
+/// fix); any other failure is the "didn't answer" state, whose `Try again` is the only other fix UI-SPEC has.
+pub fn read_state(engine: Engine, e: &ReadError) -> DbState {
     match e {
         ReadError::ClientMissing => DbState::ClientMissing,
-        ReadError::TimedOut => DbState::TimedOut,
         ReadError::Unreachable => DbState::Stopped,
-        ReadError::LoginFailed | ReadError::Other(_) => DbState::LoginFailed,
+        ReadError::LoginFailed if engine != Engine::Redis => DbState::LoginFailed,
+        ReadError::TimedOut | ReadError::LoginFailed | ReadError::Other(_) => DbState::TimedOut,
     }
 }
 
@@ -323,9 +321,9 @@ fn post(f: impl FnOnce(&Rc<App>, &Rc<Controller>) + Send + 'static) {
 }
 
 /// Starts the service and waits until the SCM says Running, a stop, or 30 s. Also its last state.
-fn run_start(item: &Item) -> (Result<(), RowError>, Option<SvcInfo>) {
+fn run_start(item: &Item) -> (Result<(), SvcError>, Option<SvcInfo>) {
     let port = item.port;
-    let fail = |e: SvcError, pid: Option<u32>| Err(start_error(&e, || port_taken(platform::port_pid(port), pid)));
+    let fail = |e: SvcError, pid: Option<u32>| Err(start_error(&e, port, || port_taken(platform::port_pid(port), pid)));
     if let Err(e) = platform::svc_start(item) {
         return (fail(e, None), None);
     }
@@ -335,7 +333,7 @@ fn run_start(item: &Item) -> (Result<(), RowError>, Option<SvcInfo>) {
         match platform::svc_query(item) {
             Ok(i) if i.state == SvcState::Running => return (Ok(()), Some(i)),
             Ok(i) if i.state == SvcState::Stopped => return (fail(SvcError::Os(0), i.pid), Some(i)),
-            Ok(i) if Instant::now() >= deadline => return (Err(RowError::Timeout), Some(i)),
+            Ok(i) if Instant::now() >= deadline => return (Err(SvcError::Timeout), Some(i)),
             Ok(_) => {}
             Err(e) => return (fail(e, None), None),
         }
@@ -362,35 +360,15 @@ fn run_stop(item: &Item, deadline: Instant) -> (Result<(), SvcError>, Option<Svc
     }
 }
 
-/// A catalog path of `item`, relative to where it is installed (the uninstall entry's folder) or else its `home`.
-fn item_path(item: &Item, location: Option<&Path>, rel: &str) -> PathBuf {
-    let env = |name: &str| std::env::var(name).ok();
-    let home = location
-        .map(|l| l.to_string_lossy().into_owned())
-        .or_else(|| item.os().and_then(|o| o.home.clone()));
-    PathBuf::from(catalog::resolve_path(home.as_deref(), rel, &env))
-}
-
-/// The folder an item is installed in.
-fn item_home(item: &Item, location: Option<&Path>) -> Option<PathBuf> {
-    let env = |name: &str| std::env::var(name).ok();
-    location.map(Path::to_path_buf).or_else(|| {
-        item.os()
-            .and_then(|o| o.home.as_deref())
-            .map(|h| PathBuf::from(catalog::expand_env(h, &env)))
-    })
-}
-
 /// The item's client exe (`psql.exe`, `php.exe`, `dbeaver.exe`).
 fn client_path(item: &Item, location: Option<&Path>) -> Option<PathBuf> {
     let client = item.os()?.client.as_deref()?;
-    Some(item_path(item, location, client))
+    Some(platform::item_path(item, location, client))
 }
 
 /// The Composer version, when Composer is where the PHP init step puts it.
 fn probe_composer(php: &Path) -> Option<String> {
-    let env = |name: &str| std::env::var(name).ok();
-    let phar = PathBuf::from(catalog::expand_env(COMPOSER_PHAR, &env));
+    let phar = platform::composer_dir()?.join("composer.phar");
     if !phar.is_file() {
         return None;
     }
@@ -749,7 +727,11 @@ impl Controller {
                 let mut m = a.model.borrow_mut();
                 let Some(s) = m.service_mut(&id) else { return };
                 if s.shown == SvcShown::Stopped {
-                    s.shown = SvcShown::Error(if taken { RowError::PortTaken } else { RowError::Other });
+                    s.shown = SvcShown::Error(if taken {
+                        SvcError::PortTaken(item.port)
+                    } else {
+                        SvcError::Os(0)
+                    });
                     drop(m);
                     c.set_details_logs(&id);
                     a.render();
@@ -807,6 +789,7 @@ impl Controller {
             services.push(Service {
                 id: id.into(),
                 name: item.name.clone(),
+                engine: item.engine,
                 glyph: glyph(item),
                 version: found
                     .as_ref()
@@ -817,10 +800,11 @@ impl Controller {
                 shown,
                 copied: prev.is_some_and(|s| s.copied),
                 dbeaver_driver: item.dbeaver_driver.is_some(),
-                data_folder: os
-                    .data
-                    .as_deref()
-                    .map(|d| item_path(item, location.as_deref(), d).to_string_lossy().into_owned()),
+                data_folder: os.data.as_deref().map(|d| {
+                    platform::item_path(item, location.as_deref(), d)
+                        .to_string_lossy()
+                        .into_owned()
+                }),
                 client: Path::new(client)
                     .file_name()
                     .map(|f| f.to_string_lossy().into_owned())
@@ -924,7 +908,7 @@ impl Controller {
             "details" => self.details(app, arg),
             "open-php-ini" | "open-php-folder" => {
                 let Some(item) = self.item(arg) else { return };
-                if let Some(home) = item_home(item, self.location(arg).as_deref()) {
+                if let Some(home) = platform::item_home(item, self.location(arg).as_deref()) {
                     open(&if id == "open-php-ini" {
                         home.join("php.ini")
                     } else {
@@ -979,9 +963,8 @@ impl Controller {
         let shown = app.model.borrow().service(id).map(|s| s.shown.clone());
         match shown {
             Some(SvcShown::Running) => self.stop_svc(app, id),
-            Some(SvcShown::Stopped | SvcShown::Error(RowError::PortTaken | RowError::Timeout | RowError::Other)) => {
-                self.start_svc(app, id)
-            }
+            Some(SvcShown::Stopped) => self.start_svc(app, id),
+            Some(SvcShown::Error(e)) if e != SvcError::AccessDenied => self.start_svc(app, id),
             _ => {}
         }
     }
@@ -1026,7 +1009,7 @@ impl Controller {
         });
     }
 
-    fn start_done(self: &Rc<Self>, app: &Rc<App>, id: &str, gen: u64, r: Result<(), RowError>, last: Option<SvcInfo>) {
+    fn start_done(self: &Rc<Self>, app: &Rc<App>, id: &str, gen: u64, r: Result<(), SvcError>, last: Option<SvcInfo>) {
         if !self.end_op(id, gen, last) {
             return;
         }
@@ -1073,13 +1056,13 @@ impl Controller {
         self.started.borrow_mut().remove(id);
         let shown = match &r {
             Ok(()) => SvcShown::Stopped,
-            Err(SvcError::AccessDenied) => SvcShown::Error(RowError::AccessDenied),
+            Err(SvcError::AccessDenied) => SvcShown::Error(SvcError::AccessDenied),
             // Still stopping after 30 s: the SCM's word, from the next poll.
             Err(SvcError::Timeout) => last.map_or(SvcShown::Stopping, |i| shown_of(i.state)),
             Err(e) => {
                 app::log(&format!("Stop {id}: {e:?}"));
                 self.set_details_logs(id);
-                SvcShown::Error(RowError::Other)
+                SvcShown::Error(*e)
             }
         };
         if let Some(s) = app.model.borrow_mut().service_mut(id) {
@@ -1211,7 +1194,7 @@ impl Controller {
     fn logs_folder(&self, id: &str) -> Option<PathBuf> {
         let item = self.item(id)?;
         let logs = item.os()?.logs.as_deref()?;
-        Some(item_path(item, self.location(id).as_deref(), logs))
+        Some(platform::item_path(item, self.location(id).as_deref(), logs))
     }
 
     fn set_details_logs(&self, id: &str) {
@@ -1433,10 +1416,10 @@ impl Controller {
                         // The probe decides; a failure keeps an error line with Details → the job log; a declined
                         // UAC prompt puts the row back as it was.
                         s.shown = match (&result, j.action, &j.prior) {
-                            (Outcome::Failed(_), Action::Setup, _) => SvcShown::Error(RowError::AccessDenied),
+                            (Outcome::Failed(_), Action::Setup, _) => SvcShown::Error(SvcError::AccessDenied),
                             (Outcome::Failed(_), _, _) => {
                                 self.held.borrow_mut().insert(id.clone());
-                                SvcShown::Error(RowError::Other)
+                                SvcShown::Error(SvcError::Os(0))
                             }
                             (Outcome::Cancelled, _, Some((shown, held, details))) => {
                                 if *held {
@@ -1559,7 +1542,7 @@ impl Controller {
         match r {
             Err(e) => {
                 app::log(&format!("Databases {}: {e:?}", item.id));
-                m.dbs.state = read_state(&e);
+                m.dbs.state = read_state(item.engine, &e);
                 m.dbs.rows.clear();
             }
             Ok(list) => {
@@ -1768,7 +1751,7 @@ mod tests {
 
     #[test]
     fn an_error_line_stays_while_stopped_and_clears_when_it_runs() {
-        let err = SvcShown::Error(RowError::PortTaken);
+        let err = SvcShown::Error(SvcError::PortTaken(5432));
         let ready = |s| Probe::Ready(info(s, true, true));
         assert_eq!(after_poll(Some(&err), &ready(SvcState::Stopped)), Some(err.clone()));
         assert_eq!(
@@ -1779,7 +1762,7 @@ mod tests {
 
     #[test]
     fn access_denied_stays_until_set_up_works_then_clears() {
-        let denied = SvcShown::Error(RowError::AccessDenied);
+        let denied = SvcShown::Error(SvcError::AccessDenied);
         assert_eq!(after_poll(Some(&denied), &Probe::NotSetUp), Some(denied.clone()));
         let ready = Probe::Ready(info(SvcState::Stopped, true, true));
         assert_eq!(after_poll(Some(&denied), &ready), Some(SvcShown::Stopped));
@@ -1787,7 +1770,7 @@ mod tests {
 
     #[test]
     fn a_failed_uninstall_line_stays_on_a_not_set_up_row_until_the_probe_changes() {
-        let err = SvcShown::Error(RowError::Other);
+        let err = SvcShown::Error(SvcError::Os(0));
         assert_eq!(held_error(Some(&err), &Probe::NotSetUp, true), Some(err.clone()));
         // Without the hold the poll decides, which turns it back into the not-set-up line.
         assert_eq!(held_error(Some(&err), &Probe::NotSetUp, false), None);
@@ -1819,11 +1802,18 @@ mod tests {
     #[test]
     fn start_errors_map_to_ui_spec_lines() {
         let never = || panic!("port checked for an error that doesn't need it");
-        assert_eq!(start_error(&SvcError::AccessDenied, never), RowError::AccessDenied);
-        assert_eq!(start_error(&SvcError::Timeout, never), RowError::Timeout);
-        assert_eq!(start_error(&SvcError::Os(1067), || true), RowError::PortTaken);
-        assert_eq!(start_error(&SvcError::Os(1067), || false), RowError::Other);
-        assert_eq!(view::error_line(RowError::Timeout, 1), "It didn't start in time.");
+        assert_eq!(
+            start_error(&SvcError::AccessDenied, 5432, never),
+            SvcError::AccessDenied
+        );
+        assert_eq!(start_error(&SvcError::Timeout, 5432, never), SvcError::Timeout);
+        let taken = start_error(&SvcError::Os(1067), 5432, || true);
+        assert_eq!(taken, SvcError::PortTaken(5432));
+        assert_eq!(taken.line(), "Port 5432 is in use by another program.");
+        let other = start_error(&SvcError::Os(1067), 5432, || false);
+        assert_eq!(other, SvcError::Os(1067));
+        assert_eq!(other.line(), "It stopped with an error.");
+        assert_eq!(SvcError::Timeout.line(), "It didn't start in time.");
     }
 
     #[test]
@@ -1913,10 +1903,20 @@ mod tests {
 
     #[test]
     fn read_errors_pick_the_databases_state() {
-        assert_eq!(read_state(&ReadError::ClientMissing), DbState::ClientMissing);
-        assert_eq!(read_state(&ReadError::TimedOut), DbState::TimedOut);
-        assert_eq!(read_state(&ReadError::Unreachable), DbState::Stopped);
-        assert_eq!(read_state(&ReadError::LoginFailed), DbState::LoginFailed);
+        let pg = Engine::Postgres;
+        assert_eq!(read_state(pg, &ReadError::ClientMissing), DbState::ClientMissing);
+        assert_eq!(read_state(pg, &ReadError::TimedOut), DbState::TimedOut);
+        assert_eq!(read_state(pg, &ReadError::Unreachable), DbState::Stopped);
+        assert_eq!(read_state(pg, &ReadError::LoginFailed), DbState::LoginFailed);
+        assert_eq!(read_state(Engine::Mysql, &ReadError::LoginFailed), DbState::LoginFailed);
+        // Not a sign-in error: not the sign-in state.
+        assert_eq!(read_state(pg, &ReadError::Other("x".into())), DbState::TimedOut);
+        // Redis has no logins.
+        assert_eq!(read_state(Engine::Redis, &ReadError::LoginFailed), DbState::TimedOut);
+        assert_eq!(
+            read_state(Engine::Redis, &ReadError::Other("x".into())),
+            DbState::TimedOut
+        );
     }
 
     #[test]
@@ -1949,15 +1949,24 @@ mod tests {
         }
         let cat = Catalog::shipped();
         let dbeaver = cat.get("dbeaver").unwrap();
-        let loc = Path::new(r"C:\Users\u\AppData\Local\DBeaver");
+        // A folder that exists wins over the catalog's `home`; one that's gone doesn't.
+        let loc = std::env::temp_dir();
+        assert_eq!(client_path(dbeaver, Some(&loc)).unwrap(), loc.join("dbeaver.exe"));
+        let gone = Path::new(r"C:\Users\u\AppData\Local\NoSuchDBeaver");
+        let home = dbeaver
+            .os()
+            .unwrap()
+            .home
+            .as_deref()
+            .map(|h| khidmat_core::catalog::expand_env(h, &|n| std::env::var(n).ok()));
         assert_eq!(
-            client_path(dbeaver, Some(loc)).unwrap(),
-            PathBuf::from(r"C:\Users\u\AppData\Local\DBeaver\dbeaver.exe")
+            client_path(dbeaver, Some(gone)).unwrap(),
+            PathBuf::from(home.unwrap()).join("dbeaver.exe")
         );
         let mysql = cat.get("mysql").unwrap();
         let data = mysql.os().unwrap().data.clone().unwrap();
         assert_eq!(
-            item_path(mysql, Some(Path::new(r"C:\x")), &data),
+            platform::item_path(mysql, Some(Path::new(r"C:\x")), &data),
             PathBuf::from(r"C:\ProgramData\Khidmat\mysql\data")
         );
     }

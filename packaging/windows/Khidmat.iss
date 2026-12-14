@@ -31,6 +31,8 @@ WizardStyle=modern dynamic
 SetupIconFile=..\..\crates\khidmat-app\assets\khidmat.ico
 UninstallDisplayIcon={app}\{#AppExe}
 UninstallDisplayName={#AppName}
+; The app holds this mutex while it runs (platform/instance.rs): keep the names in step.
+AppMutex=Khidmat.SingleInstance
 ; Restart Manager closes a running copy, also in a silent install (winget).
 CloseApplications=force
 RestartApplications=no

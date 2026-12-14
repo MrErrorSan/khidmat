@@ -2,8 +2,6 @@
 //! calls only the functions below. One module per concern, `#[cfg(...)]` inside each (thinkvision-control's
 //! layout); v1 fills Windows, Linux keeps thinkvision-control's branches (instance, autostart, clipboard, folders),
 //! and the rest compiles to stubs that return `Unsupported` until v0.2.
-// Callers arrive in wave 3 (controller, helper).
-#![allow(dead_code)]
 
 pub mod autostart;
 pub mod clipboard;
@@ -16,17 +14,14 @@ pub mod scm;
 pub mod shell;
 pub mod sys;
 
-use khidmat_core::catalog::Item;
+use khidmat_core::catalog::{self, Item};
 use khidmat_core::svc::{SvcError, SvcInfo};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-// The window, tray and helper (wave 3) call these.
-#[allow(unused_imports)]
 pub use run::run_streaming;
-#[allow(unused_imports)]
-pub use shell::{dpi_aware, notify, round_corners, taskbar_light, work_area, SCREEN_AT};
+pub use shell::{dpi_aware, notify, taskbar_light, work_area, SCREEN_AT};
 
 /// Khidmat's folders (spec, "Files on disk").
 #[derive(Clone, Debug)]
@@ -68,6 +63,8 @@ pub enum ElevateError {
     /// The user declined the prompt (`ERROR_CANCELLED`, 1223).
     Cancelled,
     Os(i32),
+    /// The stubs' answer until v0.2 (D19).
+    #[cfg_attr(windows, allow(dead_code))]
     Unsupported,
 }
 
@@ -178,6 +175,30 @@ fn config_home() -> PathBuf {
 /// The uninstall-registry entry whose `DisplayName` starts with `display_name`.
 pub fn installed(display_name: &str) -> Option<Installed> {
     installed::find(display_name)
+}
+
+fn env_var(name: &str) -> Option<String> {
+    std::env::var(name).ok()
+}
+
+/// Where `item` is installed: `location` (its uninstall entry's folder) when that folder exists, else the catalog's
+/// `home` ([`catalog::install_dir`]). The controller and the helper both ask this.
+pub fn item_home(item: &Item, location: Option<&Path>) -> Option<PathBuf> {
+    let location = location.map(|l| l.to_string_lossy());
+    let home = item.os().and_then(|o| o.home.as_deref());
+    catalog::install_dir(location.as_deref(), home, &env_var, &|p| Path::new(p).is_dir()).map(PathBuf::from)
+}
+
+/// One of `item`'s catalog paths (`client`, `logs`, `data`) made whole against [`item_home`].
+pub fn item_path(item: &Item, location: Option<&Path>, rel: &str) -> PathBuf {
+    let home = item_home(item, location).map(|h| h.to_string_lossy().into_owned());
+    PathBuf::from(catalog::resolve_path(home.as_deref(), rel, &env_var))
+}
+
+/// Composer's folder ([`catalog::COMPOSER_DIR`]); `None` when `LOCALAPPDATA` isn't set.
+pub fn composer_dir() -> Option<PathBuf> {
+    env_var("LOCALAPPDATA")?;
+    Some(PathBuf::from(catalog::expand_env(catalog::COMPOSER_DIR, &env_var)))
 }
 
 /// The current user's SID string (`S-1-5-21-…`).

@@ -245,7 +245,7 @@ fn winget_uninstall_args(id: &str) -> Vec<String> {
 fn my_ini(basedir: &str, datadir: &str, port: u16) -> String {
     let fwd = |p: &str| p.replace('\\', "/");
     format!(
-        "[mysqld]\r\nbasedir=\"{}\"\r\ndatadir=\"{}\"\r\nport={port}\r\nbind-address=127.0.0.1\r\n",
+        "[mysqld]\r\nbasedir=\"{}\"\r\ndatadir=\"{}\"\r\nport={port}\r\nbind-address=127.0.0.1\r\nmysqlx-bind-address=127.0.0.1\r\n",
         fwd(basedir),
         fwd(datadir)
     )
@@ -528,10 +528,6 @@ fn find_winget() -> Option<PathBuf> {
     on_path.chain(alias).find(|p| fs::symlink_metadata(p).is_ok())
 }
 
-fn composer_dir() -> Option<PathBuf> {
-    env("LOCALAPPDATA").map(|l| PathBuf::from(l).join(r"Programs\composer"))
-}
-
 fn s(v: &[&str]) -> Vec<String> {
     v.iter().map(|x| x.to_string()).collect()
 }
@@ -771,19 +767,15 @@ impl Ctx<'_> {
 
     // -- paths and services --
 
-    /// The item's folder: its uninstall entry's, else the catalog's `home`.
+    /// The item's folder ([`platform::item_home`]): its uninstall entry's, else the catalog's `home`.
     fn home(&self) -> R<PathBuf> {
-        let expand = |s: &str| PathBuf::from(catalog::expand_env(s, &env));
-        let installed = self
+        let location = self
             .os
             .display_name
             .as_deref()
             .and_then(platform::installed)
-            .and_then(|i| i.location)
-            .map(|l| expand(&l.to_string_lossy()))
-            .filter(|l| l.is_dir());
-        installed
-            .or_else(|| self.os.home.as_deref().map(expand))
+            .and_then(|i| i.location);
+        platform::item_home(self.item, location.as_deref())
             .ok_or_else(|| Fail(ErrorKey::Failed, format!("Can't find {}'s folder", self.item.name)))
     }
 
@@ -983,7 +975,7 @@ impl Ctx<'_> {
 
         let setup = cache.join("composer-setup.php");
         self.download_checked(COMPOSER_INSTALLER_URL, COMPOSER_SIG_URL, &setup, "SHA384", 96)?;
-        let dir = composer_dir().ok_or_else(|| Fail(ErrorKey::Failed, "LOCALAPPDATA isn't set".into()))?;
+        let dir = platform::composer_dir().ok_or_else(|| Fail(ErrorKey::Failed, "LOCALAPPDATA isn't set".into()))?;
         fs::create_dir_all(&dir).map_err(io(format!("Can't create {}", dir.display())))?;
         let args = s(&[
             &setup.to_string_lossy(),
@@ -1002,7 +994,7 @@ impl Ctx<'_> {
     }
 
     fn remove_composer(&mut self) -> R {
-        let Some(dir) = composer_dir() else {
+        let Some(dir) = platform::composer_dir() else {
             return Ok(());
         };
         if dir.exists() {
@@ -1429,7 +1421,7 @@ mod tests {
         assert_eq!(
             t,
             "[mysqld]\r\nbasedir=\"C:/Program Files/MySQL/MySQL Server 8.4\"\r\n\
-             datadir=\"C:/ProgramData/Khidmat/mysql/data\"\r\nport=3306\r\nbind-address=127.0.0.1\r\n"
+             datadir=\"C:/ProgramData/Khidmat/mysql/data\"\r\nport=3306\r\nbind-address=127.0.0.1\r\nmysqlx-bind-address=127.0.0.1\r\n"
         );
         assert!(!t.contains('\\'));
     }

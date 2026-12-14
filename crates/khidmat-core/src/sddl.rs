@@ -1,13 +1,14 @@
-//! D5: the ACE that lets the user start, stop and query one service without elevation. A bad SDDL can lock the
+//! D5: the ACE that lets the user start, stop, query and read the config of one service without elevation. A bad SDDL can lock the
 //! service, so this is plain string work with tests.
 
-/// The rights the user gets: read properties, write properties (start), list (stop), read control (query).
-pub const RIGHTS: &str = "RPWPLCRC";
+/// The rights the user gets: create child (query config, which reading the start type needs), list (query status),
+/// read properties (start), write properties (stop), read control (D5, as changed 2026-12-14).
+pub const RIGHTS: &str = "CCLCRPWPRC";
 
-/// The access-mask bits of RP, WP, LC and RC.
-const NEEDED: u32 = 0x10 | 0x20 | 0x04 | 0x2_0000;
+/// The access-mask bits of CC, LC, RP, WP and RC.
+const NEEDED: u32 = 0x01 | 0x04 | 0x10 | 0x20 | 0x2_0000;
 
-/// `sddl` with `(A;;RPWPLCRC;;;<sid>)` added once to its `D:` part; other ACEs and any `S:` part kept. A second call
+/// `sddl` with `(A;;CCLCRPWPRC;;;<sid>)` added once to its `D:` part; other ACEs and any `S:` part kept. A second call
 /// is a no-op. With no `D:` part (a null DACL: everyone already has every right) it is returned as it is, since
 /// adding a DACL would take rights away from everyone else.
 pub fn grant(sddl: &str, sid: &str) -> String {
@@ -71,7 +72,7 @@ fn aces(d: &str) -> impl Iterator<Item = &str> {
     d.split('(').skip(1).filter_map(|s| s.split(')').next())
 }
 
-/// An ACE's rights field (two-letter codes in any order, or a `0x…` mask) → access-mask bits for the four we need.
+/// An ACE's rights field (two-letter codes in any order, or a `0x…` mask) → access-mask bits for the five we need.
 fn rights_mask(r: &str) -> u32 {
     let r = r.trim();
     if let Some(hex) = r.strip_prefix("0x").or_else(|| r.strip_prefix("0X")) {
@@ -84,6 +85,7 @@ fn rights_mask(r: &str) -> u32 {
     let b = r.as_bytes();
     for code in b.chunks(2) {
         mask |= match code.to_ascii_uppercase().as_slice() {
+            b"CC" => 0x01,
             b"RP" => 0x10,
             b"WP" => 0x20,
             b"LC" => 0x04,
@@ -101,7 +103,7 @@ mod tests {
     use super::*;
 
     const SID: &str = "S-1-5-21-1111111111-2222222222-3333333333-1001";
-    const ACE: &str = "(A;;RPWPLCRC;;;S-1-5-21-1111111111-2222222222-3333333333-1001)";
+    const ACE: &str = "(A;;CCLCRPWPRC;;;S-1-5-21-1111111111-2222222222-3333333333-1001)";
     const REAL: &str = "D:(A;;CCLCSWRPWPDTLOCRRC;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)(A;;CCLCSWLOCRRC;;;IU)(A;;CCLCSWLOCRRC;;;SU)S:(AU;FA;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;WD)";
 
     #[test]
@@ -148,23 +150,25 @@ mod tests {
 
     #[test]
     fn has_grant_reads_rights_in_any_order_and_as_a_superset() {
-        assert!(has_grant(&format!("D:(A;;RCLCWPRP;;;{SID})"), SID));
+        assert!(has_grant(&format!("D:(A;;RCLCWPRPCC;;;{SID})"), SID));
         assert!(has_grant(&format!("D:(A;;CCLCSWRPWPDTLOCRRC;;;{SID})"), SID));
         assert!(has_grant(&format!("D:(A;;GA;;;{SID})"), SID));
-        assert!(has_grant(&format!("D:(A;;0x20034;;;{SID})"), SID));
-        assert!(has_grant(&format!("D:(A;;rpwplcrc;;;{})", SID.to_lowercase()), SID));
+        assert!(has_grant(&format!("D:(A;;0x20035;;;{SID})"), SID));
+        assert!(has_grant(&format!("D:(A;;cclcrpwprc;;;{})", SID.to_lowercase()), SID));
     }
 
     #[test]
     fn has_grant_is_false_when_a_right_is_missing_or_it_is_not_an_allow_for_this_sid() {
         assert!(!has_grant(&format!("D:(A;;RPWPLC;;;{SID})"), SID));
-        assert!(!has_grant(&format!("D:(D;;RPWPLCRC;;;{SID})"), SID));
-        assert!(!has_grant(&format!("D:(A;;RPWPLCRC;;;{SID}9)"), SID));
-        assert!(!has_grant(&format!("D:(A;IO;RPWPLCRC;;;{SID})"), SID));
+        // The ACE before D5's 2026-12-14 change lacks CC: set up adds the full one.
+        assert!(!has_grant(&format!("D:(A;;RPWPLCRC;;;{SID})"), SID));
+        assert!(!has_grant(&format!("D:(D;;CCLCRPWPRC;;;{SID})"), SID));
+        assert!(!has_grant(&format!("D:(A;;CCLCRPWPRC;;;{SID}9)"), SID));
+        assert!(!has_grant(&format!("D:(A;IO;CCLCRPWPRC;;;{SID})"), SID));
         // Inheritance flags without IO still apply to the service itself.
-        assert!(has_grant(&format!("D:(A;CIOI;RPWPLCRC;;;{SID})"), SID));
+        assert!(has_grant(&format!("D:(A;CIOI;CCLCRPWPRC;;;{SID})"), SID));
         // An audit ACE in the SACL doesn't count.
-        assert!(!has_grant(&format!("D:(A;;GA;;;SY)S:(AU;FA;RPWPLCRC;;;{SID})"), SID));
+        assert!(!has_grant(&format!("D:(A;;GA;;;SY)S:(AU;FA;CCLCRPWPRC;;;{SID})"), SID));
     }
 
     #[test]

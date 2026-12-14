@@ -73,13 +73,6 @@ pub struct Item {
     pub windows: Option<OsItem>,
 }
 
-impl OsItem {
-    /// One of this table's paths (`client`, `logs`, `data`) made whole: see [`resolve_path`].
-    pub fn path(&self, p: &str) -> String {
-        resolve_path(self.home.as_deref(), p, &|name| std::env::var(name).ok())
-    }
-}
-
 /// A Windows-absolute path string: `C:\…`, `\\…` (UNC) or `%VAR%\…`; also `/…`. String logic only (D19).
 pub fn is_absolute(p: &str) -> bool {
     let b = p.as_bytes();
@@ -133,6 +126,23 @@ pub fn resolve_path(home: Option<&str>, p: &str, env: &dyn Fn(&str) -> Option<St
         format!("{home}/{p}")
     }
 }
+
+/// Where an item is installed: the uninstall entry's folder (`location`) with `%NAME%` expanded when `is_dir` finds
+/// it, else the catalog's `home` expanded; `None` when there is neither. The app passes the existence check.
+pub fn install_dir(
+    location: Option<&str>,
+    home: Option<&str>,
+    env: &dyn Fn(&str) -> Option<String>,
+    is_dir: &dyn Fn(&str) -> bool,
+) -> Option<String> {
+    location
+        .map(|l| expand_env(l, env))
+        .filter(|l| is_dir(l))
+        .or_else(|| home.map(|h| expand_env(h, env)))
+}
+
+/// Where the PHP init step puts Composer (`composer.phar`, `composer.bat`); `%NAME%` is an environment variable.
+pub const COMPOSER_DIR: &str = r"%LOCALAPPDATA%\Programs\composer";
 
 impl Item {
     /// The table for the OS this runs on (`std::env::consts::OS`); `None` = not listed on this OS.
@@ -383,6 +393,29 @@ winget = "MS.BT"
             resolve_path(Some(r"%LOCALAPPDATA%\Programs\X"), "x.exe", &env),
             r"C:\Users\u\AppData\Local\Programs\X\x.exe"
         );
+    }
+
+    #[test]
+    fn the_install_dir_is_the_uninstall_entrys_folder_when_it_exists_else_home() {
+        let home = Some(r"%LOCALAPPDATA%\Programs\X");
+        let yes = |_: &str| true;
+        let no = |_: &str| false;
+        assert_eq!(
+            install_dir(Some(r"%LOCALAPPDATA%\DBeaver"), home, &env, &yes).as_deref(),
+            Some(r"C:\Users\u\AppData\Local\DBeaver")
+        );
+        assert_eq!(
+            install_dir(Some(r"D:\gone"), home, &env, &no).as_deref(),
+            Some(r"C:\Users\u\AppData\Local\Programs\X")
+        );
+        // The check sees the expanded folder.
+        let only = |p: &str| p == r"C:\Users\u\AppData\Local\DBeaver";
+        assert!(install_dir(Some(r"%LOCALAPPDATA%\DBeaver"), None, &env, &only).is_some());
+        assert_eq!(
+            install_dir(None, home, &env, &yes).as_deref(),
+            Some(r"C:\Users\u\AppData\Local\Programs\X")
+        );
+        assert_eq!(install_dir(Some(r"D:\gone"), None, &env, &no), None);
     }
 
     #[test]

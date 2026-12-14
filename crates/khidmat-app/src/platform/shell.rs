@@ -1,5 +1,5 @@
 //! The window and tray's OS helpers (Raasta's `platform/mod.rs`): DPI awareness, the screen's work area, the taskbar
-//! theme, window corners, tray notifications, and opening a file, folder or URL.
+//! theme, tray notifications, and opening a file, folder or URL.
 
 /// The screen Khidmat opens on: the primary one, or the one at `--screen-at X,Y` (a test flag for the UI audit).
 pub static SCREEN_AT: std::sync::OnceLock<(i32, i32)> = std::sync::OnceLock::new();
@@ -17,11 +17,6 @@ pub fn work_area() -> ((i32, i32, i32, i32), f32) {
 /// True when the taskbar is light (the tray badge's background).
 pub fn taskbar_light() -> bool {
     imp::taskbar_light()
-}
-
-/// Windows 11 rounds the window's corners.
-pub fn round_corners(hwnd: isize) {
-    imp::round_corners(hwnd)
 }
 
 /// A tray notification on Slint's tray icon (the first close, UI-SPEC).
@@ -93,20 +88,6 @@ mod imp {
         status == 0 && value != 0
     }
 
-    pub fn round_corners(hwnd: isize) {
-        use windows_sys::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND};
-        let pref = DWMWCP_ROUND;
-        // SAFETY: a live window handle and a DWORD-sized attribute.
-        unsafe {
-            DwmSetWindowAttribute(
-                hwnd as HWND,
-                DWMWA_WINDOW_CORNER_PREFERENCE as u32,
-                (&pref as *const i32).cast(),
-                size_of::<i32>() as u32,
-            )
-        };
-    }
-
     /// On Slint's own tray icon (its hidden window, uID 1): Slint 1.18's tray has no notification API.
     pub fn notify(title: &str, text: &str) {
         use windows_sys::Win32::System::Threading::GetCurrentProcessId;
@@ -171,7 +152,6 @@ mod imp {
     pub fn taskbar_light() -> bool {
         false
     }
-    pub fn round_corners(_: isize) {}
     pub fn notify(_: &str, _: &str) {}
     pub fn open(_: &str) -> bool {
         false

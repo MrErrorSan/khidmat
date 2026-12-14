@@ -190,13 +190,6 @@ impl App {
             platform::notify(view::FIRST_CLOSE_TITLE, view::FIRST_CLOSE_TEXT);
             if let Some(ctl) = &ctl {
                 ctl.first_close_seen();
-            } else if !self.sample {
-                let path = platform::dirs().config_file;
-                let mut cfg = khidmat_core::config::Config::load(&path);
-                cfg.first_close_seen = true;
-                if let Err(e) = cfg.save(&path) {
-                    log(&format!("First close: config not saved ({e})"));
-                }
             }
         }
     }
@@ -205,8 +198,8 @@ impl App {
     // Actions
 
     /// Every user action — window, dialogs and tray — arrives here as `(id, arg)` (`ui/types.slint`). The shell
-    /// handles navigation and opening and closing dialogs; everything else goes to [`App::act`], which wave 3's
-    /// controller extends (on the `--ui-state` path it moves the sample model). Ids:
+    /// handles navigation and opening and closing dialogs; everything else goes to [`App::act`], which hands it to
+    /// the controller (on the `--ui-state` path it moves the sample model). Ids:
     ///
     /// - Navigation: `nav` (`add` | `settings`), `back`, `escape`, `open-dbs` (service id).
     /// - Dialogs: `uninstall` (id) opens the uninstall dialog; `db-login` (database), `edit-server-login` (service)
@@ -248,7 +241,12 @@ impl App {
                     if m.dbs.service != arg {
                         m.dbs = view::DbView {
                             service: arg.into(),
-                            server_user: view::server_user(arg).into(),
+                            // The real path: `read-dbs` below sets it from the saved login (`Conn::for_server`).
+                            server_user: if self.sample {
+                                view::server_user(arg).into()
+                            } else {
+                                String::new()
+                            },
                             ..Default::default()
                         };
                     }
@@ -321,13 +319,7 @@ impl App {
             return;
         }
         if let Some(ctl) = self.ctl() {
-            return ctl.act(self, id, arg);
-        }
-        match id {
-            "quit" => {
-                let _ = slint::quit_event_loop();
-            }
-            _ => log(&format!("Not wired yet: {id} {arg}")),
+            ctl.act(self, id, arg);
         }
     }
 

@@ -46,8 +46,10 @@ s.tup_inserted+s.tup_updated+s.tup_deleted FROM pg_database d JOIN pg_stat_datab
 WHERE NOT d.datistemplate ORDER BY 1";
 
 /// MySQL's list query: name, size, `UNIX_TIMESTAMP(MAX(UPDATE_TIME))` or '', `TABLE_ROWS` sum; system schemas left
-/// out. Every table is named with its schema, so no `--database` is needed.
-pub const MYSQL_LIST: &str = "SELECT s.SCHEMA_NAME, COALESCE(SUM(t.DATA_LENGTH+t.INDEX_LENGTH),0), \
+/// out. Every table is named with its schema, so no `--database` is needed. The `SET` first turns off MySQL's 24 h
+/// cache of `information_schema.TABLES` statistics, which would hide a change for a day (A18); under `-B -N` it
+/// prints nothing, so the output is the `SELECT`'s rows alone.
+pub const MYSQL_LIST: &str = "SET SESSION information_schema_stats_expiry=0; SELECT s.SCHEMA_NAME, COALESCE(SUM(t.DATA_LENGTH+t.INDEX_LENGTH),0), \
 COALESCE(UNIX_TIMESTAMP(MAX(t.UPDATE_TIME)),''), COALESCE(SUM(t.TABLE_ROWS),0) FROM information_schema.SCHEMATA s \
 LEFT JOIN information_schema.TABLES t ON t.TABLE_SCHEMA=s.SCHEMA_NAME WHERE s.SCHEMA_NAME NOT IN \
 ('mysql','sys','information_schema','performance_schema') GROUP BY s.SCHEMA_NAME ORDER BY 1";
@@ -68,6 +70,7 @@ fn pg_args(conn: &Conn, database: &str, query: &str) -> Command {
             s("-t"),
             s("-F"),
             s("\t"),
+            s("-w"),
             s("-h"),
             conn.host.clone(),
             s("-p"),
@@ -79,7 +82,10 @@ fn pg_args(conn: &Conn, database: &str, query: &str) -> Command {
             s("-c"),
             s(query),
         ],
-        env: vec![(s("PGPASSWORD"), conn.password.clone())],
+        env: vec![
+            (s("PGPASSWORD"), conn.password.clone()),
+            (s("PGCLIENTENCODING"), s("UTF8")),
+        ],
     }
 }
 
@@ -88,6 +94,7 @@ fn mysql_args(conn: &Conn, query: &str) -> Command {
         args: vec![
             s("-B"),
             s("-N"),
+            s("--default-character-set=utf8mb4"),
             s("-h"),
             conn.host.clone(),
             s("-P"),
@@ -243,16 +250,25 @@ pub fn from_run(code: Option<i32>, timed_out: bool, missing: bool, stderr: &str)
     }
 }
 
-/// A failed run's stderr → the error. Timeout and a missing client come from the run result (`from_run`).
+/// A failed run's stderr → the error. Timeout and a missing client come from the run result (`from_run`). A sign-in
+/// error (wrong password, or a login or database that does not exist) is `LoginFailed`.
 pub fn classify(stderr: &str) -> ReadError {
-    const LOGIN: [&str; 2] = ["password authentication failed", "Access denied"];
+    const LOGIN: [&str; 5] = [
+        "password authentication failed",
+        "Access denied",
+        "Unknown database",
+        "ERROR 1045 ",
+        "ERROR 1049 ",
+    ];
     const UNREACHABLE: [&str; 4] = [
         "could not connect",
         "Can't connect",
         "Connection refused",
         "Could not connect",
     ];
-    if LOGIN.iter().any(|p| stderr.contains(p)) {
+    let pg_missing =
+        stderr.contains("does not exist") && (stderr.contains("role \"") || stderr.contains("database \""));
+    if pg_missing || LOGIN.iter().any(|p| stderr.contains(p)) {
         return ReadError::LoginFailed;
     }
     if UNREACHABLE.iter().any(|p| stderr.contains(p)) {
@@ -363,6 +379,7 @@ mod tests {
                 "-t",
                 "-F",
                 "\t",
+                "-w",
                 "-h",
                 "127.0.0.1",
                 "-p",
@@ -376,7 +393,13 @@ mod tests {
             ])
         );
         assert_eq!(c.args[4].len(), 1);
-        assert_eq!(c.env, vec![("PGPASSWORD".to_string(), "pw".to_string())]);
+        assert_eq!(
+            c.env,
+            vec![
+                ("PGPASSWORD".to_string(), "pw".to_string()),
+                ("PGCLIENTENCODING".to_string(), "UTF8".to_string())
+            ]
+        );
         assert!(
             !c.args.iter().any(|a| a == "pw"),
             "password must not be on the command line"
@@ -391,6 +414,7 @@ mod tests {
             strs(&[
                 "-B",
                 "-N",
+                "--default-character-set=utf8mb4",
                 "-h",
                 "127.0.0.1",
                 "-P",
@@ -422,6 +446,7 @@ mod tests {
                 "-t",
                 "-F",
                 "\t",
+                "-w",
                 "-h",
                 "127.0.0.1",
                 "-p",
@@ -434,13 +459,20 @@ mod tests {
                 "SELECT 1"
             ])
         );
-        assert_eq!(pg.env, vec![("PGPASSWORD".to_string(), "d".to_string())]);
+        assert_eq!(
+            pg.env,
+            vec![
+                ("PGPASSWORD".to_string(), "d".to_string()),
+                ("PGCLIENTENCODING".to_string(), "UTF8".to_string())
+            ]
+        );
         let my = check_command(&conn(Engine::Mysql, 3306, "shop", "s", "shop"));
         assert_eq!(
             my.args,
             strs(&[
                 "-B",
                 "-N",
+                "--default-character-set=utf8mb4",
                 "-h",
                 "127.0.0.1",
                 "-P",
@@ -528,6 +560,22 @@ mod tests {
     }
 
     #[test]
+    fn stderr_classifies_a_missing_login_or_database_as_a_sign_in_error() {
+        let role = "psql: error: connection to server at \"127.0.0.1\", port 5432 failed: FATAL:  role \"ghost\" does not exist\n";
+        assert_eq!(classify(role), ReadError::LoginFailed);
+        let db = "psql: error: connection to server at \"127.0.0.1\", port 5432 failed: FATAL:  database \"x\" does not exist\n";
+        assert_eq!(classify(db), ReadError::LoginFailed);
+        assert_eq!(
+            classify("ERROR 1049 (42000): Unknown database 'shop'\n"),
+            ReadError::LoginFailed
+        );
+        assert_eq!(
+            classify("ERROR 1045 (28000): Access denied for user 'shop'@'localhost' (using password: YES)\n"),
+            ReadError::LoginFailed
+        );
+    }
+
+    #[test]
     fn stderr_classifies_a_stopped_server_as_unreachable() {
         let pg = "psql: error: connection to server at \"127.0.0.1\", port 5432 failed: Connection refused (0x0000274D/10061)\n\tIs the server running on that host and accepting TCP/IP connections?\n";
         assert_eq!(classify(pg), ReadError::Unreachable);
@@ -545,10 +593,10 @@ mod tests {
 
     #[test]
     fn other_stderr_keeps_its_first_non_empty_line() {
-        let e = "\r\npsql: error: connection to server at \"127.0.0.1\", port 5432 failed: FATAL:  database \"x\" does not exist\r\nmore\n";
+        let e = "\r\npsql: error: FATAL:  the database system is starting up\r\nmore\n";
         assert_eq!(
             classify(e),
-            ReadError::Other("psql: error: connection to server at \"127.0.0.1\", port 5432 failed: FATAL:  database \"x\" does not exist".into())
+            ReadError::Other("psql: error: FATAL:  the database system is starting up".into())
         );
         assert_eq!(classify(""), ReadError::Other(String::new()));
     }

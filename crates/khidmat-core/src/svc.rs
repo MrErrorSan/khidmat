@@ -66,7 +66,7 @@ impl SvcInfo {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SvcError {
     /// The service doesn't exist (`ERROR_SERVICE_DOES_NOT_EXIST`, 1060).
     NotInstalled,

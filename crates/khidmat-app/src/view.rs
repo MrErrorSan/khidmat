@@ -1,7 +1,10 @@
 //! The view layer: a [`Model`] (the whole UI state) turned into the window's and the tray's Slint properties. Every
-//! string here is UI-SPEC's, word for word; Slint only lays them out. The controller (wave 3) owns the `Model`,
+//! string here is UI-SPEC's, word for word; Slint only lays them out. The controller owns the `Model`,
 //! changes it, and calls `App::render`. [`UiState`] builds the sample models for `--ui-state`.
 
+use khidmat_core::catalog::Engine;
+use khidmat_core::dbs::keys_text;
+use khidmat_core::svc::{self, Shown, SvcError};
 use slint::{ModelRc, SharedString, VecModel};
 
 use crate::tray::Badge;
@@ -51,19 +54,24 @@ pub enum SvcShown {
     Stopping,
     /// Installed, not set up (D9): `Set up`, no switch.
     NotSetUp,
-    /// After a failed action; the line under the row. `AccessDenied` shows `Set up` instead of the switch.
-    Error(RowError),
+    /// After a failed action; the line under the row ([`SvcError::line`]). `AccessDenied` shows `Set up` instead of
+    /// the switch.
+    Error(SvcError),
     /// The helper runs for it: its progress line, the bar, no switch, no `⋯`.
     Helper(HelperStep),
 }
 
-/// The error lines under a service row.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RowError {
-    PortTaken,
-    Timeout,
-    AccessDenied,
-    Other,
+impl SvcShown {
+    /// Core's status word for it: an error is `Error`; not set up and the helper's lines count as stopped.
+    fn word(&self) -> Shown {
+        match self {
+            SvcShown::Running => Shown::Running,
+            SvcShown::Starting => Shown::Starting,
+            SvcShown::Stopping => Shown::Stopping,
+            SvcShown::Error(_) => Shown::Error,
+            SvcShown::Stopped | SvcShown::NotSetUp | SvcShown::Helper(_) => Shown::Stopped,
+        }
+    }
 }
 
 /// The helper's current progress line on a service row.
@@ -80,6 +88,8 @@ pub struct Service {
     pub id: String,
     /// `PostgreSQL 18`, `MySQL 8.4`, `Redis (Memurai)`.
     pub name: String,
+    /// The server kind: the Databases view's Owner part is PostgreSQL's alone.
+    pub engine: Engine,
     pub glyph: Glyph,
     pub version: String,
     pub port: u16,
@@ -103,7 +113,7 @@ impl Service {
     fn set_up(&self) -> bool {
         !matches!(
             self.shown,
-            SvcShown::NotSetUp | SvcShown::Helper(_) | SvcShown::Error(RowError::AccessDenied)
+            SvcShown::NotSetUp | SvcShown::Helper(_) | SvcShown::Error(SvcError::AccessDenied)
         )
     }
 }
@@ -264,13 +274,10 @@ impl Model {
         self.tools.iter().any(|t| t.kind == ToolKind::DBeaver)
     }
 
-    /// The services `Stop all` stops: Running and Starting… (UI-SPEC).
+    /// The services `Stop all` stops: Running and Starting… (UI-SPEC; [`svc::stop_all_targets`]).
     pub fn stop_all_targets(&self) -> Vec<String> {
-        self.services
-            .iter()
-            .filter(|s| matches!(s.shown, SvcShown::Running | SvcShown::Starting))
-            .map(|s| s.id.clone())
-            .collect()
+        let rows: Vec<(String, Shown)> = self.services.iter().map(|s| (s.id.clone(), s.shown.word())).collect();
+        svc::stop_all_targets(&rows)
     }
 
     pub fn running(&self) -> usize {
@@ -357,15 +364,6 @@ fn status(shown: &SvcShown) -> (&'static str, i32) {
     }
 }
 
-pub fn error_line(e: RowError, port: u16) -> String {
-    match e {
-        RowError::PortTaken => format!("Port {port} is in use by another program."),
-        RowError::Timeout => "It didn't start in time.".into(),
-        RowError::AccessDenied => "Khidmat can't control this service yet. Use Set up.".into(),
-        RowError::Other => "It stopped with an error.".into(),
-    }
-}
-
 fn helper_line(h: HelperStep) -> &'static str {
     match h {
         HelperStep::Waiting => "Waiting for permission…",
@@ -392,14 +390,6 @@ pub fn add_error_line(e: &AddError) -> String {
             "Windows Package Manager (winget) is missing. Install \"App Installer\" from the Microsoft Store.".into()
         }
         AddError::Failed(last) => format!("Couldn't install. {last}"),
-    }
-}
-
-fn keys_text(n: u64) -> String {
-    if n == 1 {
-        "1 key".into()
-    } else {
-        format!("{n} keys")
     }
 }
 
@@ -489,10 +479,10 @@ pub fn service_row(s: &Service, dbeaver: bool) -> ServiceRow {
         _ => format!("{} · port {}", s.version, s.port),
     };
     let error = match &s.shown {
-        SvcShown::Error(e) => error_line(*e, s.port),
+        SvcShown::Error(e) => e.line(),
         _ => String::new(),
     };
-    let denied = s.shown == SvcShown::Error(RowError::AccessDenied);
+    let denied = s.shown == SvcShown::Error(SvcError::AccessDenied);
     ServiceRow {
         id: s.id.as_str().into(),
         name: s.name.as_str().into(),
@@ -742,7 +732,7 @@ pub fn render(ui: &MainWindow, m: &Model) {
     ui.set_services(model(m.services.iter().map(|s| service_row(s, dbeaver)).collect()));
     ui.set_tools(model(m.tools.iter().map(tool_row).collect()));
     let redis = m.service(&m.dbs.service).is_some_and(|s| s.glyph == Glyph::Bolt);
-    let postgres = m.dbs.service == "postgresql";
+    let postgres = m.service(&m.dbs.service).is_some_and(|s| s.engine == Engine::Postgres);
     // Rows arrive in UI-SPEC order from core (`dbs::parse`: by name, Redis by number).
     ui.set_dbs(model(m.dbs.rows.iter().map(|d| db_row(d, redis, postgres)).collect()));
     ui.set_db(db_page(m));
@@ -867,9 +857,10 @@ impl UiState {
 }
 
 pub fn sample_service(id: &str, shown: SvcShown) -> Service {
-    let (name, glyph, version, port, folder, client) = match id {
+    let (name, engine, glyph, version, port, folder, client) = match id {
         "postgresql" => (
             "PostgreSQL 18",
+            Engine::Postgres,
             Glyph::Database,
             "18.7",
             5432,
@@ -878,17 +869,27 @@ pub fn sample_service(id: &str, shown: SvcShown) -> Service {
         ),
         "mysql" => (
             "MySQL 8.4",
+            Engine::Mysql,
             Glyph::Database,
             "8.4.9",
             3306,
             Some(r"C:\ProgramData\Khidmat\mysql\data"),
             "mysql.exe",
         ),
-        _ => ("Redis (Memurai)", Glyph::Bolt, "4.1.2", 6379, None, "memurai-cli.exe"),
+        _ => (
+            "Redis (Memurai)",
+            Engine::Redis,
+            Glyph::Bolt,
+            "4.1.2",
+            6379,
+            None,
+            "memurai-cli.exe",
+        ),
     };
     Service {
         id: id.into(),
         name: name.into(),
+        engine,
         glyph,
         version: version.into(),
         port,
@@ -1059,7 +1060,7 @@ pub fn sample(state: UiState) -> Model {
             m.services[0].copied = true;
             m.tools = vec![sample_tool("php")];
         }
-        UiState::HomeBusy => m.services = three(Starting, Stopping, Error(RowError::Other)),
+        UiState::HomeBusy => m.services = three(Starting, Stopping, Error(SvcError::Os(0))),
         UiState::HomeSetup => {
             m.services = three(Running, NotSetUp, Helper(HelperStep::SettingUp));
             m.tools = vec![Tool {
@@ -1069,9 +1070,9 @@ pub fn sample(state: UiState) -> Model {
         }
         UiState::HomeError => {
             m.services = three(
-                Error(RowError::PortTaken),
-                Error(RowError::Timeout),
-                Error(RowError::AccessDenied),
+                Error(SvcError::PortTaken(5432)),
+                Error(SvcError::Timeout),
+                Error(SvcError::AccessDenied),
             );
         }
         UiState::Dbs => {
@@ -1197,13 +1198,13 @@ mod tests {
         assert_eq!(r.line.as_str(), "Installed · not set up yet");
         assert!(r.setup);
         let r = service_row(
-            &sample_service("memurai", SvcShown::Error(RowError::AccessDenied)),
+            &sample_service("memurai", SvcShown::Error(SvcError::AccessDenied)),
             true,
         );
         assert!(r.setup);
         assert_eq!(r.error.as_str(), "Khidmat can't control this service yet. Use Set up.");
         let r = service_row(
-            &sample_service("postgresql", SvcShown::Error(RowError::PortTaken)),
+            &sample_service("postgresql", SvcShown::Error(SvcError::PortTaken(5432))),
             true,
         );
         assert_eq!(r.error.as_str(), "Port 5432 is in use by another program.");
