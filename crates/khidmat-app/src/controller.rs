@@ -1589,13 +1589,38 @@ impl Controller {
         app.render();
     }
 
-    /// Login dialog `Save`: refuses `|` and `=`, tries the login once, then saves it and reads again.
+    /// The login a database (`db`) or the server uses now (its own, else the server's): the login dialog starts with
+    /// it (UI audit m6).
+    pub fn login_in_use(&self, service: &str, db: Option<&str>) -> (String, String) {
+        let Some(item) = self.item(service) else {
+            return Default::default();
+        };
+        let cfg = self.cfg.borrow();
+        let conn = match db {
+            Some(db) => Conn::for_db(item, &cfg, db_key(item.engine, db)),
+            None => Conn::for_server(item, &cfg),
+        };
+        (conn.user, conn.password)
+    }
+
+    /// Login dialog `Save`: refuses `|` and `=`, tries the login once (Save disabled meanwhile), then saves it and
+    /// reads again. With no client to try it with, it is saved unchecked (as when the client can't be run).
     fn save_login(self: &Rc<Self>, app: &Rc<App>, service: String, db: Option<String>) {
         let (user, password) = app.login_fields();
         let bad = [&user, &password].iter().any(|v| v.contains(['|', '=']));
-        if let Some(DialogModel::Login { failed, bad_char, .. }) = &mut app.model.borrow_mut().dialog {
+        if let Some(DialogModel::Login {
+            failed,
+            bad_char,
+            trying,
+            ..
+        }) = &mut app.model.borrow_mut().dialog
+        {
+            if *trying {
+                return;
+            }
             *bad_char = bad;
             *failed = false;
+            *trying = !bad;
         }
         if bad {
             return app.render();
@@ -1603,13 +1628,14 @@ impl Controller {
         let Some(item) = self.item(&service).cloned() else {
             return;
         };
-        let Some(client) = client_path(&item, self.location(&service).as_deref()) else {
-            return;
-        };
-        let cfg = self.cfg.borrow().clone();
         let gen = self.login_gen.get() + 1;
         self.login_gen.set(gen);
         let login = Login { user, password };
+        let Some(client) = client_path(&item, self.location(&service).as_deref()) else {
+            return self.login_tried(app, gen, &service, db, login, Err(ReadError::ClientMissing));
+        };
+        app.render();
+        let cfg = self.cfg.borrow().clone();
         spawn(move || {
             let mut conn = match &db {
                 Some(db) => Conn::for_db(&item, &cfg, db_key(item.engine, db)),
@@ -1646,8 +1672,9 @@ impl Controller {
         }
         if login_refused(&r) {
             app::log(&format!("Login for {service} {db:?}: {r:?}"));
-            if let Some(DialogModel::Login { failed, .. }) = &mut app.model.borrow_mut().dialog {
+            if let Some(DialogModel::Login { failed, trying, .. }) = &mut app.model.borrow_mut().dialog {
                 *failed = true;
+                *trying = false;
             }
             return app.render();
         }

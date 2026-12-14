@@ -9,8 +9,9 @@ use slint::{ModelRc, SharedString, VecModel};
 
 use crate::tray::Badge;
 use crate::{
-    AddRow, DbPage, DbRow, Dialog, Home, Labels, MainWindow, MenuEntry, ServiceRow, Settings, ToolRow, TrayItem,
+    AddRow, DbPage, DbRow, Dialog, Home, Labels, MainWindow, MenuEntry, ServiceRow, Settings, ToolRow, TrayItem, Win,
 };
+use slint::{ComponentHandle, Model as _};
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The model
@@ -239,6 +240,8 @@ pub enum DialogModel {
         failed: bool,
         /// Save refused a `|` or `=` (`conn::DBEAVER_BAD_CHAR`).
         bad_char: bool,
+        /// Save is trying the login: Save is disabled until it answers (UI audit m5).
+        trying: bool,
     },
 }
 
@@ -287,6 +290,11 @@ impl Model {
     /// Any install is under way (one at a time).
     pub fn installing(&self) -> bool {
         self.job_running || self.add.iter().any(|a| a.step.is_some())
+    }
+
+    /// A helper job runs (an install, or a row's set-up or uninstall): `Set up` and `Uninstall…` wait (UI audit m7).
+    pub fn job_busy(&self) -> bool {
+        self.installing() || self.services.iter().any(|s| matches!(s.shown, SvcShown::Helper(_)))
     }
 
     /// A service's or tool's display name.
@@ -416,14 +424,22 @@ fn model<T: Clone + 'static>(v: Vec<T>) -> ModelRc<T> {
     ModelRc::new(VecModel::from(v))
 }
 
+/// `Uninstall…`, disabled (no tooltip: UI-SPEC has no words for it) while a helper job runs (UI audit m7).
+fn uninstall_entry(id: &str, job: bool) -> MenuEntry {
+    MenuEntry {
+        enabled: !job,
+        ..entry("Uninstall…", "uninstall", id)
+    }
+}
+
 /// A service row's `⋯` menu (UI-SPEC "Services").
-fn service_menu(s: &Service, dbeaver: bool) -> Vec<MenuEntry> {
+fn service_menu(s: &Service, dbeaver: bool, job: bool) -> Vec<MenuEntry> {
     let id = s.id.as_str();
     if matches!(s.shown, SvcShown::NotSetUp) {
         return vec![
             entry("Open logs", "open-logs", id),
             separator(),
-            entry("Uninstall…", "uninstall", id),
+            uninstall_entry(id, job),
         ];
     }
     let mut menu = Vec::new();
@@ -439,7 +455,7 @@ fn service_menu(s: &Service, dbeaver: bool) -> Vec<MenuEntry> {
         entry("Copy connection URL", "copy-url", id),
         entry("Open logs", "open-logs", id),
         separator(),
-        entry("Uninstall…", "uninstall", id),
+        uninstall_entry(id, job),
     ]);
     menu
 }
@@ -470,7 +486,7 @@ pub fn tool_action(m: &Model, arg: &str) -> Option<(&'static str, String)> {
     Some((action, id.to_string()))
 }
 
-pub fn service_row(s: &Service, dbeaver: bool) -> ServiceRow {
+pub fn service_row(s: &Service, dbeaver: bool, job: bool) -> ServiceRow {
     let (word, tone) = status(&s.shown);
     let line = match &s.shown {
         SvcShown::NotSetUp => "Installed · not set up yet".to_string(),
@@ -483,6 +499,10 @@ pub fn service_row(s: &Service, dbeaver: bool) -> ServiceRow {
         _ => String::new(),
     };
     let denied = s.shown == SvcShown::Error(SvcError::AccessDenied);
+    let setup = s.shown == SvcShown::NotSetUp || denied;
+    let busy = matches!(s.shown, SvcShown::Helper(_));
+    // A row showing `Set up` or the helper's progress doesn't open Databases (UI-SPEC, UI audit M2).
+    let opens = !setup && !busy;
     ServiceRow {
         id: s.id.as_str().into(),
         name: s.name.as_str().into(),
@@ -492,17 +512,26 @@ pub fn service_row(s: &Service, dbeaver: bool) -> ServiceRow {
         tone,
         on: matches!(s.shown, SvcShown::Running | SvcShown::Starting),
         switch_enabled: !matches!(s.shown, SvcShown::Starting | SvcShown::Stopping),
-        setup: s.shown == SvcShown::NotSetUp || denied,
-        busy: matches!(s.shown, SvcShown::Helper(_)),
+        setup,
+        busy,
         error: error.into(),
         dbeaver,
         has_dbeaver_item: s.dbeaver_driver,
-        menu: model(service_menu(s, dbeaver)),
+        menu: model(service_menu(s, dbeaver, job)),
         more_label: format!("More for {}", s.name).into(),
+        opens,
+        // The approved mock's row name (UI-SPEC "Services", UI audit m3); the switch keeps `{name}`.
+        row_label: if opens {
+            format!("{}, open databases", s.name)
+        } else {
+            s.name.clone()
+        }
+        .into(),
+        setup_enabled: !job,
     }
 }
 
-pub fn tool_row(t: &Tool) -> ToolRow {
+pub fn tool_row(t: &Tool, job: bool) -> ToolRow {
     let line = match &t.kind {
         ToolKind::Php { composer: Some(c) } => format!("{} · Composer {c}", t.version),
         _ => t.version.clone(),
@@ -517,9 +546,27 @@ pub fn tool_row(t: &Tool) -> ToolRow {
         .name()
         .into(),
         line: line.into(),
+        entries: model(tool_entries(t, job)),
         menu: model(tool_menu(t)),
         more_label: format!("More for {}", t.name).into(),
     }
+}
+
+/// The tool menu as `⋯` entries: each item sends `("tool-menu", "<id>:<index>")` ([`tool_action`]); "" is a
+/// separator; `Uninstall…` waits while a helper job runs (UI audit m7).
+fn tool_entries(t: &Tool, job: bool) -> Vec<MenuEntry> {
+    tool_menu(t)
+        .iter()
+        .enumerate()
+        .map(|(i, text)| match text.as_str() {
+            "" => separator(),
+            "Uninstall…" => MenuEntry {
+                enabled: !job,
+                ..entry(text, "tool-menu", &format!("{}:{i}", t.id))
+            },
+            _ => entry(text, "tool-menu", &format!("{}:{i}", t.id)),
+        })
+        .collect()
 }
 
 pub fn db_row(d: &Db, redis: bool, postgres: bool) -> DbRow {
@@ -609,6 +656,8 @@ pub fn db_page(m: &Model) -> DbPage {
             "refresh",
         ),
     };
+    // `Start {name}` was pressed: the reading bar and a disabled button until the server runs (UI audit m4).
+    let starting = v.state == DbState::Stopped && s.shown == SvcShown::Starting;
     // The server line shows with the list (and its empty state); Redis has none.
     let login_line = if redis || v.state != DbState::List {
         String::new()
@@ -620,12 +669,13 @@ pub fn db_page(m: &Model) -> DbPage {
         title: name.into(),
         sub: format!("Databases · 127.0.0.1:{}", s.port).into(),
         login_line: login_line.into(),
-        reading: v.reading,
+        reading: v.reading || starting,
         state,
         message: message.into(),
         button: button.into(),
         button_accent: accent,
         button_action: action.into(),
+        button_busy: starting,
     }
 }
 
@@ -650,6 +700,24 @@ pub fn add_row(a: &AddItem, installing: bool) -> AddRow {
     }
 }
 
+/// A folder path that wraps as one unit (UI audit m8): no-break spaces, and word joiners around `:` and `\\`, so a
+/// line never breaks inside it. The characters shown are the same.
+pub fn unbroken_path(path: &str) -> String {
+    let mut out = String::with_capacity(path.len() * 2);
+    for c in path.chars() {
+        match c {
+            ' ' => out.push('\u{a0}'),
+            ':' | '\\' | '/' => {
+                out.push('\u{2060}');
+                out.push(c);
+                out.push('\u{2060}');
+            }
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
 pub fn dialog(m: &Model) -> Dialog {
     let Some(d) = &m.dialog else {
         return Dialog::default();
@@ -661,7 +729,10 @@ pub fn dialog(m: &Model) -> Dialog {
                 Some(Service {
                     data_folder: Some(folder),
                     ..
-                }) => format!("This removes the program. Your data stays in {folder}."),
+                }) => format!(
+                    "This removes the program. Your data stays in {}.",
+                    unbroken_path(folder)
+                ),
                 Some(_) => "This removes Redis (Memurai). Its data is removed too.".to_string(),
                 None => format!("This removes {name} from this PC."),
             };
@@ -679,6 +750,7 @@ pub fn dialog(m: &Model) -> Dialog {
             db,
             failed,
             bad_char,
+            trying,
             ..
         } => {
             let title = match db {
@@ -708,10 +780,46 @@ pub fn dialog(m: &Model) -> Dialog {
                 }
                 .into(),
                 clear: own,
+                busy: *trying,
                 ..Default::default()
             }
         }
     }
+}
+
+fn same_menu<T: Clone + PartialEq + 'static>(a: &ModelRc<T>, b: &ModelRc<T>) -> bool {
+    a.iter().eq(b.iter())
+}
+
+/// Puts `new` into the window's list in place: only changed rows are replaced, so the others keep their controls
+/// (an open `⋯` menu, the focus, the hover and its tooltip). A row's nested menu is kept when its items are the
+/// same (`menus`, `keep`). A list whose length changes is rebuilt; returns true then.
+fn sync<T: Clone + PartialEq + 'static>(
+    cur: ModelRc<T>,
+    new: Vec<T>,
+    menus: impl Fn(&T, &T) -> bool,
+    keep: impl Fn(&mut T, &T),
+    set: impl FnOnce(ModelRc<T>),
+) -> bool {
+    let Some(vm) = cur.as_any().downcast_ref::<VecModel<T>>() else {
+        set(model(new));
+        return true;
+    };
+    if vm.row_count() != new.len() {
+        vm.set_vec(new);
+        return true;
+    }
+    for (i, mut row) in new.into_iter().enumerate() {
+        let Some(old) = vm.row_data(i) else { continue };
+        if menus(&old, &row) {
+            keep(&mut row, &old);
+            if row == old {
+                continue;
+            }
+        }
+        vm.set_row_data(i, row);
+    }
+    false
 }
 
 /// Pushes the model into the window.
@@ -729,15 +837,48 @@ pub fn render(ui: &MainWindow, m: &Model) {
         stop_all_enabled: !m.stop_all_targets().is_empty(),
         empty: m.services.is_empty(),
     });
-    ui.set_services(model(m.services.iter().map(|s| service_row(s, dbeaver)).collect()));
-    ui.set_tools(model(m.tools.iter().map(tool_row).collect()));
+    let job = m.job_busy();
+    let mut rebuilt = false;
+    rebuilt |= sync(
+        ui.get_services(),
+        m.services.iter().map(|s| service_row(s, dbeaver, job)).collect(),
+        |a, b| same_menu(&a.menu, &b.menu),
+        |n, o| n.menu = o.menu.clone(),
+        |v| ui.set_services(v),
+    );
+    rebuilt |= sync(
+        ui.get_tools(),
+        m.tools.iter().map(|t| tool_row(t, job)).collect(),
+        |a, b| same_menu(&a.entries, &b.entries) && a.menu.iter().eq(b.menu.iter()),
+        |n, o| {
+            n.entries = o.entries.clone();
+            n.menu = o.menu.clone();
+        },
+        |v| ui.set_tools(v),
+    );
     let redis = m.service(&m.dbs.service).is_some_and(|s| s.glyph == Glyph::Bolt);
     let postgres = m.service(&m.dbs.service).is_some_and(|s| s.engine == Engine::Postgres);
     // Rows arrive in UI-SPEC order from core (`dbs::parse`: by name, Redis by number).
-    ui.set_dbs(model(m.dbs.rows.iter().map(|d| db_row(d, redis, postgres)).collect()));
+    rebuilt |= sync(
+        ui.get_dbs(),
+        m.dbs.rows.iter().map(|d| db_row(d, redis, postgres)).collect(),
+        |a, b| same_menu(&a.menu, &b.menu),
+        |n, o| n.menu = o.menu.clone(),
+        |v| ui.set_dbs(v),
+    );
     ui.set_db(db_page(m));
     let installing = m.installing();
-    ui.set_add_rows(model(m.add.iter().map(|a| add_row(a, installing)).collect()));
+    rebuilt |= sync(
+        ui.get_add_rows(),
+        m.add.iter().map(|a| add_row(a, installing)).collect(),
+        |_, _| true,
+        |_, _| {},
+        |v| ui.set_add_rows(v),
+    );
+    // Rows that were rebuilt took their hovered controls with them: their tooltip goes too (UI audit M3).
+    if rebuilt {
+        ui.global::<Win>().set_tip(SharedString::new());
+    }
     ui.set_settings(Settings {
         stop_on_quit: m.settings.stop_on_quit,
         start_with_windows: m.settings.start_with_windows,
@@ -1147,6 +1288,7 @@ pub fn sample(state: UiState) -> Model {
                 password: "dipgos-dev-2026".into(),
                 failed: true,
                 bad_char: false,
+                trying: false,
             });
         }
     }
@@ -1191,21 +1333,23 @@ mod tests {
 
     #[test]
     fn service_row_lines() {
-        let r = service_row(&sample_service("postgresql", SvcShown::Running), true);
+        let r = service_row(&sample_service("postgresql", SvcShown::Running), true, false);
         assert_eq!(r.line.as_str(), "18.7 · port 5432");
         assert_eq!(r.status.as_str(), "Running");
-        let r = service_row(&sample_service("mysql", SvcShown::NotSetUp), true);
+        let r = service_row(&sample_service("mysql", SvcShown::NotSetUp), true, false);
         assert_eq!(r.line.as_str(), "Installed · not set up yet");
         assert!(r.setup);
         let r = service_row(
             &sample_service("memurai", SvcShown::Error(SvcError::AccessDenied)),
             true,
+            false,
         );
         assert!(r.setup);
         assert_eq!(r.error.as_str(), "Khidmat can't control this service yet. Use Set up.");
         let r = service_row(
             &sample_service("postgresql", SvcShown::Error(SvcError::PortTaken(5432))),
             true,
+            false,
         );
         assert_eq!(r.error.as_str(), "Port 5432 is in use by another program.");
     }
@@ -1213,9 +1357,11 @@ mod tests {
     #[test]
     fn redis_has_no_dbeaver_item() {
         let s = sample_service("memurai", SvcShown::Running);
-        assert!(service_menu(&s, true).iter().all(|e| e.text != "Open in DBeaver"));
+        assert!(service_menu(&s, true, false)
+            .iter()
+            .all(|e| e.text != "Open in DBeaver"));
         let pg = sample_service("postgresql", SvcShown::Running);
-        let open = service_menu(&pg, false).into_iter().next().unwrap();
+        let open = service_menu(&pg, false, false).into_iter().next().unwrap();
         assert!(!open.enabled);
         assert_eq!(open.tip.as_str(), "Install DBeaver from Add");
     }
@@ -1259,7 +1405,8 @@ mod tests {
     #[test]
     fn uninstall_texts() {
         let mut m = sample(UiState::Home);
-        let text = |m: &Model| dialog(m).text.to_string();
+        // The path's no-break spaces and word joiners (m8) aside, the words are UI-SPEC's.
+        let text = |m: &Model| dialog(m).text.replace('\u{2060}', "").replace('\u{a0}', " ");
         m.dialog = Some(DialogModel::Uninstall {
             id: "postgresql".into(),
         });
@@ -1272,6 +1419,48 @@ mod tests {
         m.dialog = Some(DialogModel::Uninstall { id: "php".into() });
         assert_eq!(text(&m), "This removes PHP 8.4 from this PC.");
         assert_eq!(dialog(&m).title.as_str(), "Uninstall PHP 8.4?");
+    }
+
+    #[test]
+    fn rows_showing_set_up_or_the_helper_do_not_open_databases() {
+        let open = |shown| service_row(&sample_service("mysql", shown), true, false).opens;
+        assert!(open(SvcShown::Stopped));
+        assert!(open(SvcShown::Running));
+        assert!(!open(SvcShown::NotSetUp));
+        assert!(!open(SvcShown::Error(SvcError::AccessDenied)));
+        assert!(!open(SvcShown::Helper(HelperStep::SettingUp)));
+        let r = service_row(&sample_service("mysql", SvcShown::Stopped), true, false);
+        assert_eq!(r.row_label.as_str(), "MySQL 8.4, open databases");
+    }
+
+    #[test]
+    fn set_up_and_uninstall_wait_for_a_running_job() {
+        let r = service_row(&sample_service("mysql", SvcShown::NotSetUp), true, true);
+        assert!(!r.setup_enabled);
+        let menu: Vec<MenuEntry> = r.menu.iter().collect();
+        let un = menu.iter().find(|e| e.text == "Uninstall…").unwrap();
+        assert!(!un.enabled && un.tip.is_empty());
+        let t = tool_row(&sample_tool("php"), true);
+        assert!(t.entries.iter().any(|e| e.text == "Uninstall…" && !e.enabled));
+        let t = tool_row(&sample_tool("php"), false);
+        assert!(t.entries.iter().all(|e| e.enabled));
+        assert_eq!(t.entries.row_data(3).unwrap().arg.as_str(), "php:3");
+    }
+
+    #[test]
+    fn a_starting_server_shows_the_bar_and_a_disabled_button() {
+        let mut m = sample(UiState::DbsStopped);
+        assert!(!db_page(&m).button_busy);
+        m.service_mut("postgresql").unwrap().shown = SvcShown::Starting;
+        let p = db_page(&m);
+        assert!(p.button_busy && p.reading);
+    }
+
+    #[test]
+    fn a_path_does_not_break_inside() {
+        let p = unbroken_path(r"C:\Program Files\x");
+        assert!(!p.contains(' '));
+        assert_eq!(p.replace('\u{2060}', "").replace('\u{a0}', " "), r"C:\Program Files\x");
     }
 
     #[test]

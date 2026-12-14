@@ -29,10 +29,25 @@ export struct ServiceRow {
     // Added by shell-ui: the `⋯` menu as Rust words it, and its accessible name (`More for {name}`).
     menu: [MenuEntry],
     more-label: string,
+    // Added by the UI audit fixes (2026-12-14). `opens`: a click (or Enter) opens its Databases (not while it shows
+    // `Set up` or the helper's progress, M2); `row-label`: the row's accessible name; `setup-enabled`: `Set up` is
+    // disabled while another helper job runs (m7).
+    opens: bool,
+    row-label: string,
+    setup-enabled: bool,
 }
 
 // One Tools row; `menu` items in order, "" = separator. Each item sends ("tool-menu", "<id>:<index>").
-export struct ToolRow { id: string, name: string, icon: string, line: string, menu: [string], more-label: string }
+// `entries`: the same menu as `menu`, as MenuEntry (added by the UI audit fixes: `Uninstall…` can be disabled).
+export struct ToolRow {
+    id: string,
+    name: string,
+    icon: string,
+    line: string,
+    menu: [string],
+    more-label: string,
+    entries: [MenuEntry],
+}
 
 // One database row. line-tone: 0 secondary, 3 error (Login failed).
 export struct DbRow {
@@ -75,6 +90,8 @@ export struct Dialog {
     password: string,
     error: string,
     clear: bool,
+    // Added by the UI audit fixes: Save is trying the login (Save and Use server login disabled).
+    busy: bool,
 }
 
 // ---- Added by shell-ui (page-level structs; Rust fills every string) ----
@@ -101,6 +118,8 @@ export struct DbPage {
     button: string,          // the state's button; "" = none
     button-accent: bool,
     button-action: string,
+    // Added by the UI audit fixes: the state's button is disabled (the server is starting, m4).
+    button-busy: bool,
 }
 
 // The tray menu: one item per set-up service.

@@ -7,8 +7,8 @@ the app's one action. Same tile as Raasta's (30/32, radius 8, white mark), so th
 2026-12-14 by the owner (round 2, "D1"; what each round tried and why it missed:
 [history/FLAWS.md](history/FLAWS.md)).
 
-- [khidmat-logo.svg](khidmat-logo.svg): the full-colour mark, for the app icon, the title bar, the installer, the
-  README and the About section.
+- [khidmat-logo.svg](khidmat-logo.svg): the full-colour mark, for the app icon, the title bar, the installer and the
+  README. (2026-12-14, UI audit: "the About section" dropped; UI-SPEC's About has no logo.)
 - [khidmat-logo-mono.svg](khidmat-logo-mono.svg): one colour (`currentColor`), for places that need a single colour.
 
 | Colour | Hex | Use |

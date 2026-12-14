@@ -4,7 +4,7 @@
 import { Palette, ScrollView } from "std-widgets.slint";
 import { Theme, Icons, Icon } from "theme.slint";
 import { View, ServiceRow, ToolRow, DbRow, AddRow, Settings, Dialog, Home, DbPage, Labels } from "types.slint";
-import { Win, CardFrame, RowDivider, SectionHeader, Link, Button, IconButton, Switch, Status, ThinBar, MoreButton, DialogOverlay, TooltipLayer } from "controls.slint";
+import { Win, FocusRing, CardFrame, RowDivider, SectionHeader, Link, Button, IconButton, Switch, Status, ThinBar, MoreButton, DialogOverlay, TooltipLayer } from "controls.slint";
 
 // A view's header: optional back button, title, secondary line, the right-side controls, and the reading bar.
 component Header inherits Rectangle {
@@ -98,13 +98,34 @@ component ServiceRowView inherits Rectangle {
     in property <Labels> labels;
     callback act(string, string);
     height: max(60px, lay.preferred-height);
-    background: ta.has-hover ? Theme.subtle-hover : transparent;
+    background: root.item.opens && ta.has-hover ? Theme.subtle-hover : transparent;
     accessible-role: button;
-    accessible-label: root.item.name;
-    accessible-description: root.item.line;
-    accessible-action-default => { root.act("open-dbs", root.item.id); }
-    // Clicking the row (not the switch or ⋯) opens its Databases.
-    ta := TouchArea { clicked => { root.act("open-dbs", root.item.id); } }
+    accessible-enabled: root.item.opens;
+    accessible-label: root.item.row-label;
+    accessible-description: root.item.status == "" ? root.item.line : root.item.status + ", " + root.item.line;
+    accessible-action-default => { if root.item.opens { root.act("open-dbs", root.item.id); } }
+    // Clicking the row (not the switch or ⋯) opens its Databases, except while it shows `Set up` or the helper's
+    // progress (UI-SPEC, M2). Enter or Space does the same when the row has the focus.
+    ta := TouchArea {
+        enabled: root.item.opens;
+        clicked => { root.act("open-dbs", root.item.id); }
+    }
+    fs := FocusScope {
+        x: 0;
+        width: 0;
+        enabled: root.item.opens && !Win.modal;
+        key-pressed(e) => {
+            if e.text == Key.Space || e.text == Key.Return { root.act("open-dbs", root.item.id); return accept; }
+            reject
+        }
+    }
+    if fs.has-focus: FocusRing {
+        x: 2px;
+        y: 2px;
+        width: root.width - 4px;
+        height: root.height - 4px;
+        border-radius: 4px;
+    }
     lay := VerticalLayout {
         padding-top: 10px;
         padding-bottom: root.item.busy ? 16px : 10px;
@@ -148,6 +169,7 @@ component ServiceRowView inherits Rectangle {
                     text: root.labels.set-up;
                     accent: true;
                     small: true;
+                    enabled: root.item.setup-enabled;
                     clicked => { root.act("set-up", root.item.id); }
                 }
             }
@@ -217,8 +239,7 @@ component ToolRowView inherits Rectangle {
             alignment: center;
             MoreButton {
                 label: root.item.more-label;
-                items: root.item.menu;
-                owner: root.item.id;
+                entries: root.item.entries;
                 chosen(a, b) => { root.act(a, b); }
             }
         }
@@ -395,6 +416,7 @@ component MessageCard inherits CardFrame {
     in property <string> detail;
     in property <string> button;
     in property <bool> accent;
+    in property <bool> busy;
     callback clicked;
     height: lay.preferred-height;
     lay := VerticalLayout {
@@ -417,6 +439,7 @@ component MessageCard inherits CardFrame {
             Button {
                 text: root.button;
                 accent: root.accent;
+                enabled: !root.busy;
                 clicked => { root.clicked(); }
             }
         }
@@ -446,9 +469,22 @@ export component MainWindow inherits Window {
         root.apply-scheme();
         Theme.windows-accent = root.windows-accent;
         Win.height = root.height;
+        Win.modal = root.dialog.shown;
     }
     changed windows-accent => { Theme.windows-accent = root.windows-accent; }
     changed height => { Win.height = root.height; }
+    // A view change drops its controls: the tooltip goes, and the focus goes back to the window so Esc still works.
+    changed view => {
+        Win.tip = "";
+        keys.focus();
+    }
+    // The dialog keeps the focus while it's open (Win.modal); when it closes the window takes it back.
+    property <bool> modal: root.dialog.shown;
+    changed modal => {
+        Win.modal = root.modal;
+        Win.tip = "";
+        if !root.modal { keys.focus(); }
+    }
 
     function apply-scheme() {
         if root.forced-scheme == 1 { Palette.color-scheme = ColorScheme.dark; }
@@ -466,9 +502,15 @@ export component MainWindow inherits Window {
     default-font-size: 14px;
 
     keys := FocusScope {
+        focus-on-tab-navigation: false;
+        focus-on-click: false;
         init => { self.focus(); }
         key-pressed(e) => {
-            if e.text == Key.Escape { root.action("escape", ""); return accept; }
+            if e.text == Key.Escape {
+                Win.esc-handled = true;
+                root.action("escape", "");
+                return accept;
+            }
             reject
         }
 
@@ -609,6 +651,7 @@ export component MainWindow inherits Window {
                         text: root.db.message;
                         button: root.db.button;
                         accent: root.db.button-accent;
+                        busy: root.db.button-busy;
                         clicked => { root.action(root.db.button-action, root.db.service); }
                     }
                 }

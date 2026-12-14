@@ -10,6 +10,12 @@ export global Win {
     in-out property <string> tip;
     in-out property <length> tip-x;    // the anchor's right edge
     in-out property <length> tip-y;    // the anchor's bottom edge
+    // Which TipSource showed the tip (each show takes a new number), so only that one hides it.
+    in-out property <int> tip-serial;
+    // A dialog is open: only its own controls take focus (Tab stays inside it).
+    in-out property <bool> modal;
+    // Set by a Slint Esc handler; Rust's Esc fallback goes back only when no handler took the key.
+    in-out property <bool> esc-handled;
 }
 
 // Keyboard focus ring, drawn over the focused element's bounds.
@@ -54,19 +60,27 @@ export component SectionHeader inherits VerticalLayout {
     }
 }
 
-// Shows `text` under the hovered element (its right edge), through the window's tooltip layer.
+// Shows `text` under the hovered element (its right edge), through the window's tooltip layer. It hides when the
+// pointer leaves or the text goes; the window also hides it when the view or the dialog changes, and Rust when the
+// rows it sits in are rebuilt.
 component TipSource inherits Rectangle {
     in property <string> text;
     in property <bool> hovered;
-    changed hovered => {
+    property <int> serial: -1;
+    function update() {
         if root.hovered && root.text != "" {
+            Win.tip-serial += 1;
+            root.serial = Win.tip-serial;
             Win.tip = root.text;
             Win.tip-x = root.absolute-position.x + root.width;
             Win.tip-y = root.absolute-position.y + root.height;
-        } else if Win.tip == root.text {
+        } else if root.serial == Win.tip-serial {
             Win.tip = "";
+            root.serial = -1;
         }
     }
+    changed hovered => { root.update(); }
+    changed text => { root.update(); }
 }
 
 // The window's tooltip layer (one at a time), right-aligned under its anchor, kept inside the window.
@@ -99,6 +113,7 @@ export component Link inherits Rectangle {
     in property <length> font-size: 13px;
     in property <brush> ink: Theme.text;
     in property <brush> underline: Theme.accent;
+    in property <bool> in-dialog;
     callback clicked;
     forward-focus: fs;
     width: label.preferred-width;
@@ -125,6 +140,7 @@ export component Link inherits Rectangle {
     fs := FocusScope {
         x: 0;
         width: 0;
+        enabled: !Win.modal || root.in-dialog;
         key-pressed(e) => {
             if e.text == Key.Space || e.text == Key.Return { root.clicked(); return accept; }
             reject
@@ -144,7 +160,11 @@ export component Button inherits Rectangle {
     // Grows with its layout (the dialog's two-button footer); else keeps its natural width.
     in property <bool> fill;
     in property <length> least: 0px;
+    // In the open dialog (it alone takes focus then); `autofocus` takes the focus when it appears.
+    in property <bool> in-dialog;
+    in property <bool> autofocus;
     callback clicked;
+    init => { if root.autofocus { fs.focus(); } }
     property <length> pad: root.small ? 10px : 12px;
     property <length> natural: max(root.least, label.preferred-width + 2 * root.pad);
     forward-focus: fs;
@@ -165,7 +185,7 @@ export component Button inherits Rectangle {
     accessible-description: root.enabled ? "" : root.tip;
     accessible-action-default => { if root.enabled { root.clicked(); } }
     TipSource {
-        text: root.tip;
+        text: root.enabled ? "" : root.tip;
         hovered: ta.has-hover;
     }
     label := Text {
@@ -182,7 +202,7 @@ export component Button inherits Rectangle {
     fs := FocusScope {
         x: 0;
         width: 0;
-        enabled: root.enabled;
+        enabled: root.enabled && (!Win.modal || root.in-dialog);
         key-pressed(e) => {
             if e.text == Key.Space || e.text == Key.Return { root.clicked(); return accept; }
             reject
@@ -203,6 +223,7 @@ export component IconButton inherits Rectangle {
     in property <string> label;
     in property <string> tip;
     in property <bool> pressed;
+    in property <bool> in-dialog;
     callback clicked;
     forward-focus: fs;
     width: 32px;
@@ -225,6 +246,7 @@ export component IconButton inherits Rectangle {
     fs := FocusScope {
         x: 0;
         width: 0;
+        enabled: !Win.modal || root.in-dialog;
         key-pressed(e) => {
             if e.text == Key.Space || e.text == Key.Return { root.clicked(); return accept; }
             reject
@@ -270,7 +292,7 @@ export component Switch inherits Rectangle {
     fs := FocusScope {
         x: 0;
         width: 0;
-        enabled: root.enabled;
+        enabled: root.enabled && !Win.modal;
         key-pressed(e) => {
             if e.text == Key.Space || e.text == Key.Return { root.toggled(!root.on); return accept; }
             reject
@@ -285,12 +307,14 @@ export component Switch inherits Rectangle {
     }
 }
 
-// The status dot + word: tone 0 secondary, 1 success, 2 accent (the dot pulses), 3 error.
+// The status dot + word: tone 0 secondary, 1 success, 2 accent (the dot pulses), 3 error. A fixed width (the
+// longest word, `Stopping…`) with the dot on the left, so the dots line up from row to row.
 export component Status inherits HorizontalLayout {
     in property <string> text;
     in property <int> tone;
     spacing: 6px;
-    alignment: end;
+    alignment: start;
+    width: 72px;
     VerticalLayout {
         alignment: center;
         Rectangle {
@@ -330,7 +354,7 @@ export component ThinBar inherits Rectangle {
     }
 }
 
-// One menu row (Windows 11 context menu). A disabled row shows its tip under it on hover.
+// One menu row (Windows 11 context menu). A disabled row's reason shows beside the menu (MoreButton) on hover.
 component MenuRow inherits Rectangle {
     in property <string> text;
     in property <bool> enabled: true;
@@ -361,21 +385,25 @@ component MenuRow inherits Rectangle {
     }
 }
 
-// The `⋯` button and its menu. Items come either as `entries` (action, arg each) or as plain `items` (a tool's menu,
-// "" = separator), which send ("tool-menu", "<owner>:<index>").
+// The `⋯` button and its menu. Choosing an item sends its (action, arg); the choice is sent before the menu closes
+// (closing first drops the row that sends it). A disabled item's reason (`Install DBeaver from Add`) shows left of
+// the menu as the mock does, or above the item when there's no room on the left.
 export component MoreButton inherits Rectangle {
     in property <string> label;
     in property <[MenuEntry]> entries;
-    in property <[string]> items;
-    in property <string> owner;
     callback chosen(string, string);
     property <length> below: Win.height - self.absolute-position.y - self.height - 8px;
+    property <string> menu-tip;
+    property <length> menu-tip-y;
     width: 32px;
     height: 32px;
     btn := IconButton {
         icon: Icons.more;
         label: root.label;
-        clicked => { popup.show(); }
+        clicked => {
+            root.menu-tip = "";
+            popup.show();
+        }
     }
     popup := PopupWindow {
         property <length> h: list.preferred-height;
@@ -385,7 +413,7 @@ export component MoreButton inherits Rectangle {
         width: max(208px, list.preferred-width);
         height: self.h;
         close-policy: close-on-click-outside;
-        Rectangle {
+        frame := Rectangle {
             background: Theme.menu-bg;
             border-radius: 8px;
             border-width: 1px;
@@ -393,6 +421,19 @@ export component MoreButton inherits Rectangle {
             drop-shadow-blur: 16px;
             drop-shadow-offset-y: 8px;
             drop-shadow-color: #00000024;
+            // Esc closes the menu (and only the menu).
+            FocusScope {
+                focus-on-tab-navigation: false;
+                init => { self.focus(); }
+                key-pressed(e) => {
+                    if e.text == Key.Escape {
+                        Win.esc-handled = true;
+                        popup.close();
+                        return accept;
+                    }
+                    reject
+                }
+            }
             list := VerticalLayout {
                 padding: 5px;
                 for e in root.entries: VerticalLayout {
@@ -401,48 +442,46 @@ export component MoreButton inherits Rectangle {
                         padding-bottom: 4px;
                         RowDivider { }
                     }
-                    if !e.separator: Rectangle {
-                        height: 32px;
-                        row := MenuRow {
-                            text: e.text;
-                            enabled: e.enabled;
-                            tip: e.tip;
-                            chosen => {
-                                popup.close();
-                                root.chosen(e.action, e.arg);
+                    if !e.separator: row := MenuRow {
+                        text: e.text;
+                        enabled: e.enabled;
+                        tip: e.tip;
+                        changed hovered => {
+                            if self.hovered && !e.enabled && e.tip != "" {
+                                root.menu-tip = e.tip;
+                                root.menu-tip-y = self.absolute-position.y - frame.absolute-position.y;
+                            } else if root.menu-tip == e.tip {
+                                root.menu-tip = "";
                             }
                         }
-                        // The disabled item's reason, under it like a tooltip.
-                        if row.hovered && !e.enabled && e.tip != "": Rectangle {
-                            x: 12px;
-                            y: 30px;
-                            width: tip.preferred-width + 16px;
-                            height: tip.preferred-height + 12px;
-                            background: Theme.menu-bg;
-                            border-width: 1px;
-                            border-color: Theme.frame-stroke;
-                            border-radius: 4px;
-                            tip := Text {
-                                text: e.tip;
-                                font-size: 12px;
-                                color: Theme.text;
-                            }
+                        chosen => {
+                            root.chosen(e.action, e.arg);
+                            popup.close();
                         }
                     }
                 }
-                for t[i] in root.items: VerticalLayout {
-                    if t == "": VerticalLayout {
-                        padding-top: 4px;
-                        padding-bottom: 4px;
-                        RowDivider { }
-                    }
-                    if t != "": MenuRow {
-                        text: t;
-                        chosen => {
-                            popup.close();
-                            root.chosen("tool-menu", root.owner + ":" + i);
-                        }
-                    }
+            }
+            // Drawn after the list, so nothing covers it.
+            if root.menu-tip != "": Rectangle {
+                property <length> w: tip.preferred-width + 16px;
+                property <length> menu-x: root.absolute-position.x + root.width - popup.width;
+                property <bool> left: self.menu-x >= self.w + 14px;
+                x: self.left ? -self.w - 10px : 12px;
+                y: self.left ? root.menu-tip-y + 4px : root.menu-tip-y - self.height - 4px;
+                width: self.w;
+                height: tip.preferred-height + 12px;
+                background: Theme.menu-bg;
+                border-width: 1px;
+                border-color: Theme.frame-stroke;
+                border-radius: 4px;
+                drop-shadow-blur: 12px;
+                drop-shadow-offset-y: 4px;
+                drop-shadow-color: #00000024;
+                tip := Text {
+                    text: root.menu-tip;
+                    font-size: 12px;
+                    color: Theme.text;
+                    accessible-role: none;
                 }
             }
         }
@@ -511,12 +550,17 @@ export component DialogOverlay inherits Rectangle {
     property <bool> shown-password;
     background: #00000066;
     TouchArea { }
+    // The dialog keeps the focus (`Win.modal`): Tab cycles through its own controls. The uninstall dialog starts on
+    // `Cancel`, the login dialog in `User`.
     FocusScope {
-        init => {
-            if !root.data.login { self.focus(); }
-        }
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
         key-pressed(e) => {
-            if e.text == Key.Escape { root.cancel(); return accept; }
+            if e.text == Key.Escape {
+                Win.esc-handled = true;
+                root.cancel();
+                return accept;
+            }
             reject
         }
         CardFrame {
@@ -559,7 +603,7 @@ export component DialogOverlay inherits Rectangle {
                             label: root.labels.user;
                             autofocus: true;
                             text <=> root.user;
-                            accepted => { root.ok(); }
+                            accepted => { if !root.data.busy { root.ok(); } }
                         }
                     }
                     if root.data.login: VerticalLayout {
@@ -577,9 +621,10 @@ export component DialogOverlay inherits Rectangle {
                                 label: root.labels.password;
                                 password: !root.shown-password;
                                 text <=> root.password;
-                                accepted => { root.ok(); }
+                                accepted => { if !root.data.busy { root.ok(); } }
                             }
                             IconButton {
+                                in-dialog: true;
                                 icon: root.shown-password ? Icons.eye-off : Icons.eye;
                                 label: root.labels.show-password;
                                 pressed: root.shown-password;
@@ -611,12 +656,16 @@ export component DialogOverlay inherits Rectangle {
                         spacing: 8px;
                         Button {
                             fill: true;
+                            in-dialog: true;
                             text: root.data.primary;
                             accent: true;
+                            enabled: !root.data.busy;
                             clicked => { root.ok(); }
                         }
                         Button {
                             fill: true;
+                            in-dialog: true;
+                            autofocus: !root.data.login;
                             text: root.labels.cancel;
                             clicked => { root.cancel(); }
                         }
@@ -628,18 +677,23 @@ export component DialogOverlay inherits Rectangle {
                         padding-bottom: 16px;
                         spacing: 8px;
                         Button {
+                            in-dialog: true;
                             text: root.labels.use-server-login;
+                            enabled: !root.data.busy;
                             clicked => { root.clear(); }
                         }
                         Rectangle { horizontal-stretch: 1; }
                         Button {
                             least: 72px;
+                            in-dialog: true;
                             text: root.data.primary;
                             accent: true;
+                            enabled: !root.data.busy;
                             clicked => { root.ok(); }
                         }
                         Button {
                             least: 72px;
+                            in-dialog: true;
                             text: root.labels.cancel;
                             clicked => { root.cancel(); }
                         }

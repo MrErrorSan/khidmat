@@ -7,12 +7,14 @@ use std::io::Write;
 use std::rc::Rc;
 use std::time::Duration;
 
-use slint::winit_030::WinitWindowAccessor;
+use slint::winit_030::winit::event::{ElementState, WindowEvent};
+use slint::winit_030::winit::keyboard::{Key, NamedKey};
+use slint::winit_030::{EventResult, WinitWindowAccessor};
 use slint::{ComponentHandle, LogicalSize, ModelRc, PhysicalPosition, VecModel};
 
 use crate::controller::Controller;
 use crate::view::{self, AddStep, DbState, DialogModel, HelperStep, Model, Page, SvcShown};
-use crate::{platform, MainWindow, Tray};
+use crate::{platform, MainWindow, Tray, Win};
 
 thread_local! {
     static APP: RefCell<Option<Rc<App>>> = const { RefCell::new(None) };
@@ -55,7 +57,8 @@ pub struct App {
 
 impl App {
     pub fn new(model: Model, scheme: i32, sample: bool) -> Rc<App> {
-        let seen = !sample && khidmat_core::config::Config::load(&platform::dirs().config_file).first_close_seen;
+        // The sample path never shows the first-close notification (UI audit n8): it isn't the real first close.
+        let seen = sample || khidmat_core::config::Config::load(&platform::dirs().config_file).first_close_seen;
         Rc::new(App {
             model: RefCell::new(model),
             main: RefCell::new(None),
@@ -145,7 +148,34 @@ impl App {
                 x + ((w as f32 - lw * dpi) / 2.0) as i32,
                 (y + ((h as f32 - lh * dpi) / 2.0) as i32).max(y),
             ));
-            ui.on_action(|id, arg| with(|a| a.dispatch(id.as_str(), arg.as_str())));
+            // Actions run on the next loop turn, not inside the Slint callback: a render can then drop the element
+            // that sent the action (a menu row, a dialog button) without cutting its handler short.
+            ui.on_action(|id, arg| {
+                slint::Timer::single_shot(Duration::ZERO, move || with(|a| a.dispatch(id.as_str(), arg.as_str())));
+            });
+            // Esc always goes back (UI-SPEC), even when the focused element has gone and no Slint handler sees the
+            // key (UI audit m1): if no handler took it, it is sent from here.
+            let weak = ui.as_weak();
+            ui.window().on_winit_window_event(move |_, event| {
+                if let WindowEvent::KeyboardInput { event, .. } = event {
+                    if event.state == ElementState::Pressed
+                        && !event.repeat
+                        && event.logical_key == Key::Named(NamedKey::Escape)
+                    {
+                        if let Some(ui) = weak.upgrade() {
+                            ui.global::<Win>().set_esc_handled(false);
+                        }
+                        let weak = weak.clone();
+                        slint::Timer::single_shot(Duration::ZERO, move || {
+                            let Some(ui) = weak.upgrade() else { return };
+                            if !ui.global::<Win>().get_esc_handled() {
+                                with(|a| a.dispatch("escape", ""));
+                            }
+                        });
+                    }
+                }
+                EventResult::Propagate
+            });
             ui.window().on_close_requested(|| {
                 with(|a| a.close_main());
                 slint::CloseRequestResponse::HideWindow
@@ -237,6 +267,11 @@ impl App {
                     }
                 }
                 "open-dbs" => {
+                    // Not from a row that shows `Set up` or the helper's progress (UI-SPEC, UI audit M2).
+                    let job = m.job_busy();
+                    if !m.service(arg).is_some_and(|s| view::service_row(s, false, job).opens) {
+                        return;
+                    }
                     m.page = Page::Databases;
                     if m.dbs.service != arg {
                         m.dbs = view::DbView {
@@ -254,28 +289,22 @@ impl App {
                     self.act("read-dbs", arg);
                     return self.render();
                 }
+                // Not while a helper job runs (`Uninstall…` is disabled then; UI audit m7).
+                "uninstall" if m.job_busy() => return,
                 "uninstall" => m.dialog = Some(DialogModel::Uninstall { id: arg.into() }),
-                "db-login" => {
+                // The dialog starts with the login in use, password masked (UI audit m6).
+                "db-login" | "edit-server-login" => {
                     let service = m.dbs.service.clone();
-                    let own = m.dbs.rows.iter().find(|d| d.name == arg).and_then(|d| d.login.clone());
+                    let db = (id == "db-login").then(|| arg.to_string());
+                    let (user, password) = self.login_in_use(&m, &service, db.as_deref());
                     m.dialog = Some(DialogModel::Login {
-                        user: own.unwrap_or_default(),
-                        password: String::new(),
+                        user,
+                        password,
                         service,
-                        db: Some(arg.into()),
+                        db,
                         failed: false,
                         bad_char: false,
-                    });
-                }
-                "edit-server-login" => {
-                    let service = m.dbs.service.clone();
-                    m.dialog = Some(DialogModel::Login {
-                        user: m.dbs.server_user.clone(),
-                        password: String::new(),
-                        service,
-                        db: None,
-                        failed: false,
-                        bad_char: false,
+                        trying: false,
                     });
                 }
                 "dialog-cancel" => m.dialog = None,
@@ -302,6 +331,21 @@ impl App {
             }
         }
         self.render();
+    }
+
+    /// The login a database (`db`) or the server uses now: a database's own, else the server's. On the sample path,
+    /// the sample's user and a stand-in password.
+    fn login_in_use(&self, m: &Model, service: &str, db: Option<&str>) -> (String, String) {
+        if self.sample {
+            let own = db
+                .and_then(|d| m.dbs.rows.iter().find(|r| r.name == d))
+                .and_then(|r| r.login.clone());
+            return match own {
+                Some(user) => (user, "sample-password".into()),
+                None => (m.dbs.server_user.clone(), "sample-password".into()),
+            };
+        }
+        self.ctl().map(|c| c.login_in_use(service, db)).unwrap_or_default()
     }
 
     /// The login dialog's fields as the user left them.
@@ -333,6 +377,35 @@ impl App {
                 a.render();
             })
         });
+    }
+
+    /// Sample: the tried login is saved and the dialog closes.
+    fn sample_login_saved(m: &mut Model, user: String) {
+        let db = match &m.dialog {
+            Some(DialogModel::Login { db, .. }) => db.clone(),
+            _ => return,
+        };
+        m.dialog = None;
+        match db {
+            Some(db) => {
+                if let Some(d) = m.dbs.rows.iter_mut().find(|d| d.name == db) {
+                    d.login = (!user.is_empty()).then_some(user);
+                    d.login_failed = false;
+                }
+            }
+            None => {
+                m.dbs.server_user = user;
+                if m.dbs.state == DbState::LoginFailed {
+                    m.dbs.state = DbState::List;
+                    m.dbs.reading = true;
+                    let service = m.dbs.service.clone();
+                    Self::later(1200, move |m| {
+                        m.dbs.reading = false;
+                        m.dbs.rows = view::sample_dbs(&service);
+                    });
+                }
+            }
+        }
     }
 
     fn sample_act(self: &Rc<Self>, id: &str, arg: &str) {
@@ -467,32 +540,17 @@ impl App {
                         m.tools.retain(|t| t.id != target);
                     }
                 } else if arg.starts_with("login:") {
-                    let (user, _password) = self.login_fields();
-                    let db = match &m.dialog {
-                        Some(DialogModel::Login { db, .. }) => db.clone(),
-                        _ => None,
+                    // Sample: Save "tries" the login for a moment (Save disabled), then saves it.
+                    let trying = match &mut m.dialog {
+                        Some(DialogModel::Login { trying, .. }) => trying,
+                        _ => return,
                     };
-                    m.dialog = None;
-                    match db {
-                        Some(db) => {
-                            if let Some(d) = m.dbs.rows.iter_mut().find(|d| d.name == db) {
-                                d.login = (!user.is_empty()).then_some(user);
-                                d.login_failed = false;
-                            }
-                        }
-                        None => {
-                            m.dbs.server_user = user;
-                            if m.dbs.state == DbState::LoginFailed {
-                                m.dbs.state = DbState::List;
-                                m.dbs.reading = true;
-                                let service = m.dbs.service.clone();
-                                Self::later(1200, move |m| {
-                                    m.dbs.reading = false;
-                                    m.dbs.rows = view::sample_dbs(&service);
-                                });
-                            }
-                        }
+                    if *trying {
+                        return;
                     }
+                    *trying = true;
+                    let (user, _password) = self.login_fields();
+                    Self::later(900, move |m| Self::sample_login_saved(m, user));
                 }
             }
             "dialog-clear" => {

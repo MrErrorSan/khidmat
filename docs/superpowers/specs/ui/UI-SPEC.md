@@ -54,7 +54,10 @@ differ in a string, this file wins.
 - Status, right of the name, dot + word: `Running` (success colour), `Stopped` (secondary), `Starting…` and
   `Stopping…` (accent, dot pulses), `Error` (error colour).
 - Switch: on = Running/Starting…, off = Stopped/Stopping…. Disabled while Starting…/Stopping….
-- Clicking the row (not the switch or `⋯`) opens **Databases** for that service.
+- Clicking the row (not the switch or `⋯`) opens **Databases** for that service. A row that shows `Set up` or the
+  helper's progress doesn't open it (2026-12-14, UI audit M2: its `Start {name}` can't work until it's set up).
+  The row takes keyboard focus (Enter or Space opens it); its accessible name is `{name}, open databases`, as in the
+  approved mock, and the switch's is `{name}` (2026-12-14, UI audit m3: the row and the switch had the same name).
 - `⋯` menu (accessible name `More for {name}`):
   - `Open in DBeaver` (disabled with tooltip `Install DBeaver from Add` when DBeaver is missing)
   - `Copy connection URL`
@@ -217,7 +220,7 @@ indeterminate bar under the row and the current step:
 - Menu:
   - one item per set-up service: `Start {name}` / `Stop {name}`; `{name} (starting…)` / `{name} (stopping…)` disabled
     while it changes; not-set-up services are left out
-  - separator
+  - separator (only when at least one service is listed above; 2026-12-14, UI audit n5)
   - `Stop all` (as the window's: Running and Starting…; disabled when none)
   - `Open Khidmat`
   - separator
