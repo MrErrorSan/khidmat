@@ -227,6 +227,8 @@ pub enum DialogModel {
         user: String,
         password: String,
         failed: bool,
+        /// Save refused a `|` or `=` (`conn::DBEAVER_BAD_CHAR`).
+        bad_char: bool,
     },
 }
 
@@ -245,6 +247,8 @@ pub struct Model {
     pub dialog: Option<DialogModel>,
     /// Quit with Stop on quit on: the tray tooltip says `Khidmat · stopping services…` (A9).
     pub quitting: bool,
+    /// A helper job (install, set-up, uninstall) runs: one at a time, so Add's `Install` buttons are disabled.
+    pub job_running: bool,
 }
 
 impl Model {
@@ -275,7 +279,7 @@ impl Model {
 
     /// Any install is under way (one at a time).
     pub fn installing(&self) -> bool {
-        self.add.iter().any(|a| a.step.is_some())
+        self.job_running || self.add.iter().any(|a| a.step.is_some())
     }
 
     /// A service's or tool's display name.
@@ -681,7 +685,11 @@ pub fn dialog(m: &Model) -> Dialog {
             }
         }
         DialogModel::Login {
-            service, db, failed, ..
+            service,
+            db,
+            failed,
+            bad_char,
+            ..
         } => {
             let title = match db {
                 Some(db) => format!("Login for {db}"),
@@ -701,7 +709,14 @@ pub fn dialog(m: &Model) -> Dialog {
                 }
                 .into(),
                 login: true,
-                error: if *failed { "That login didn't work." } else { "" }.into(),
+                error: if *bad_char {
+                    khidmat_core::conn::DBEAVER_BAD_CHAR
+                } else if *failed {
+                    "That login didn't work."
+                } else {
+                    ""
+                }
+                .into(),
                 clear: own,
                 ..Default::default()
             }
@@ -1130,6 +1145,7 @@ pub fn sample(state: UiState) -> Model {
                 user: "dipgos".into(),
                 password: "dipgos-dev-2026".into(),
                 failed: true,
+                bad_char: false,
             });
         }
     }

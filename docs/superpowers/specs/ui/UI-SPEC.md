@@ -82,6 +82,12 @@ A not-set-up row's `⋯` menu has only `Open logs`, separator, `Uninstall…`. A
 - Not set up (access denied): `Khidmat can't control this service yet. Use Set up.`
 - Anything else: `It stopped with an error.`
 
+When the helper fails for a row (2026-12-14, build: this file had no line for it): a failed Set up shows the
+not-set-up line `Khidmat can't control this service yet. Use Set up.` with `Set up`; a failed uninstall shows
+`It stopped with an error.`; both with `Details` opening the job log. A declined UAC prompt puts the row back as it
+was, with no error line. A tool's uninstall shows no progress (tool rows have no busy state); the row goes when it's
+gone.
+
 After `Copy connection URL`, the secondary line shows `Copied` for 2 s.
 
 **Section `Tools`** — PHP and DBeaver when installed:
@@ -157,6 +163,9 @@ Owner dipgos · 84 MB · Changed 2 h ago · Login dipgos
 - Fields: `User`, `Password` (masked, with a show toggle, accessible name `Show password`).
 - Buttons: `Save` (primary), `Cancel`; for a database that has its own login also `Use server login` (left).
 - `Save` tries the login once; on failure the dialog stays open with `That login didn't work.` under the fields.
+- A user or password with `|` or `=` in it isn't saved: the dialog stays open with
+  `That login has a | or = in it, which DBeaver can't take.` under the fields (2026-12-14, build: the plan's
+  `Conn` error had no place in this file; DBeaver's `-con` can't escape them).
 
 ## Add
 
@@ -188,7 +197,8 @@ indeterminate bar under the row and the current step:
 
 - UAC declined: `Permission wasn't given.`
 - winget missing: `Windows Package Manager (winget) is missing. Install "App Installer" from the Microsoft Store.`
-- Anything else: `Couldn't install. {last line from the job log}`
+- Anything else: `Couldn't install. {last line from the job log}`; when the log has no line, the last part is
+  `The helper ended with code {n}.` or `Windows error {n}.` (2026-12-14, build: the helper can end before writing)
 
 ## Settings
 

@@ -10,6 +10,7 @@ use std::time::Duration;
 use slint::winit_030::WinitWindowAccessor;
 use slint::{ComponentHandle, LogicalSize, ModelRc, PhysicalPosition, VecModel};
 
+use crate::controller::Controller;
 use crate::view::{self, AddStep, DbState, DialogModel, HelperStep, Model, Page, SvcShown};
 use crate::{platform, MainWindow, Tray};
 
@@ -48,6 +49,8 @@ pub struct App {
     first_close_seen: Cell<bool>,
     /// The dialog the window last showed, to fill the login fields once when one opens.
     shown_dialog: RefCell<Option<DialogModel>>,
+    /// The real app's controller (absent on the `--ui-state` path).
+    ctl: RefCell<Option<Rc<Controller>>>,
 }
 
 impl App {
@@ -61,7 +64,21 @@ impl App {
             sample,
             first_close_seen: Cell::new(seen),
             shown_dialog: RefCell::new(None),
+            ctl: RefCell::new(None),
         })
+    }
+
+    pub fn set_controller(&self, ctl: Rc<Controller>) {
+        *self.ctl.borrow_mut() = Some(ctl);
+    }
+
+    pub fn ctl(&self) -> Option<Rc<Controller>> {
+        self.ctl.borrow().clone()
+    }
+
+    /// Whether the window exists (open).
+    pub fn window_open(&self) -> bool {
+        self.main.borrow().is_some()
     }
 
     /// Pushes the model into the window (if open) and the tray.
@@ -151,20 +168,29 @@ impl App {
             });
         }
         platform::efficiency::set_window_visible(true);
+        if let Some(ctl) = self.ctl() {
+            ctl.window_shown(self);
+        }
     }
 
     /// The window is dropped, not hidden (D13): detached now so nothing renders into it, freed on the next loop turn
     /// (not inside its own callback). The first close ever tells the user Khidmat is still in the tray.
-    fn close_main(&self) {
+    fn close_main(self: &Rc<Self>) {
         let window = self.main.borrow_mut().take();
         if let Some(w) = &window {
             let _ = w.hide();
         }
         slint::Timer::single_shot(Duration::ZERO, move || drop(window));
         platform::efficiency::set_window_visible(false);
+        let ctl = self.ctl();
+        if let Some(ctl) = &ctl {
+            ctl.window_closed(self);
+        }
         if !self.first_close_seen.replace(true) {
             platform::notify(view::FIRST_CLOSE_TITLE, view::FIRST_CLOSE_TEXT);
-            if !self.sample {
+            if let Some(ctl) = &ctl {
+                ctl.first_close_seen();
+            } else if !self.sample {
                 let path = platform::dirs().config_file;
                 let mut cfg = khidmat_core::config::Config::load(&path);
                 cfg.first_close_seen = true;
@@ -240,6 +266,7 @@ impl App {
                         service,
                         db: Some(arg.into()),
                         failed: false,
+                        bad_char: false,
                     });
                 }
                 "edit-server-login" => {
@@ -250,6 +277,7 @@ impl App {
                         service,
                         db: None,
                         failed: false,
+                        bad_char: false,
                     });
                 }
                 "dialog-cancel" => m.dialog = None,
@@ -286,12 +314,14 @@ impl App {
         }
     }
 
-    /// The actions with real effects. WAVE 3: the controller plugs in here (`if let Some(ctl) = … { return
-    /// ctl.act(self, id, arg) }`); until then only the `--ui-state` sample path moves.
+    /// The actions with real effects: the controller's ([`Controller::act`]); on the `--ui-state` path the sample.
     fn act(self: &Rc<Self>, id: &str, arg: &str) {
         if self.sample {
             self.sample_act(id, arg);
             return;
+        }
+        if let Some(ctl) = self.ctl() {
+            return ctl.act(self, id, arg);
         }
         match id {
             "quit" => {
@@ -537,13 +567,20 @@ impl App {
     }
 }
 
-/// Appends a line to Khidmat's log file (`platform::dirs().log_file`); also to stderr in debug builds.
+/// The log is rotated when it reaches this size; one `.old` is kept (spec, "Files on disk").
+const LOG_MAX: u64 = 1024 * 1024;
+
+/// Appends a line to Khidmat's log file (`platform::dirs().log_file`, rotated at 1 MB); also to stderr in debug
+/// builds.
 pub fn log(text: &str) {
     #[cfg(debug_assertions)]
     eprintln!("{text}");
     let path = platform::dirs().log_file;
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
+    }
+    if std::fs::metadata(&path).is_ok_and(|m| m.len() >= LOG_MAX) {
+        let _ = std::fs::rename(&path, path.with_extension("log.old"));
     }
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
         let _ = writeln!(f, "{} {text}", khidmat_core::now_unix());

@@ -8,6 +8,7 @@
 slint::include_modules!();
 
 mod app;
+mod controller;
 mod helper;
 mod platform;
 mod tray;
@@ -71,9 +72,18 @@ fn main() -> Result<(), slint::PlatformError> {
     };
     select_backend(scheme)?;
 
-    let model = view::sample(state);
+    // The real app: the controller probes the services and tools first, so the window opens on real rows.
+    let ctl = ui_state.is_none().then(controller::Controller::new);
+    let model = match &ctl {
+        Some(ctl) => ctl.initial_model(),
+        None => view::sample(state),
+    };
     let app = app::App::new(model, scheme, ui_state.is_some());
     app::install(app.clone());
+    if let Some(ctl) = ctl {
+        app.set_controller(ctl.clone());
+        ctl.start(&app);
+    }
     if let Some(listener) = listener {
         listener.listen(|_args| {
             let _ = slint::invoke_from_event_loop(|| app::with(|a| a.show_main()));
