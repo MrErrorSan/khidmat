@@ -1,0 +1,1268 @@
+//! The view layer: a [`Model`] (the whole UI state) turned into the window's and the tray's Slint properties. Every
+//! string here is UI-SPEC's, word for word; Slint only lays them out. The controller (wave 3) owns the `Model`,
+//! changes it, and calls `App::render`. [`UiState`] builds the sample models for `--ui-state`.
+
+use slint::{ModelRc, SharedString, VecModel};
+
+use crate::tray::Badge;
+use crate::{
+    AddRow, DbPage, DbRow, Dialog, Home, Labels, MainWindow, MenuEntry, ServiceRow, Settings, ToolRow, TrayItem,
+};
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The model
+
+/// The four views (UI-SPEC "Windows and sizes").
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Page {
+    #[default]
+    Services,
+    Databases,
+    Add,
+    Settings,
+}
+
+/// A service's icon (UI-SPEC: `database` for PostgreSQL / MySQL, `bolt` for Redis; `code` PHP, `table` DBeaver).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Glyph {
+    Database,
+    Bolt,
+    Code,
+    Table,
+}
+
+impl Glyph {
+    fn name(self) -> &'static str {
+        match self {
+            Glyph::Database => "database",
+            Glyph::Bolt => "bolt",
+            Glyph::Code => "code",
+            Glyph::Table => "table",
+        }
+    }
+}
+
+/// What a service row shows (UI-SPEC "Row states").
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SvcShown {
+    Stopped,
+    Running,
+    Starting,
+    Stopping,
+    /// Installed, not set up (D9): `Set up`, no switch.
+    NotSetUp,
+    /// After a failed action; the line under the row. `AccessDenied` shows `Set up` instead of the switch.
+    Error(RowError),
+    /// The helper runs for it: its progress line, the bar, no switch, no `⋯`.
+    Helper(HelperStep),
+}
+
+/// The error lines under a service row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RowError {
+    PortTaken,
+    Timeout,
+    AccessDenied,
+    Other,
+}
+
+/// The helper's current progress line on a service row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HelperStep {
+    Waiting,
+    SettingUp,
+    Uninstalling,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Service {
+    /// The catalog id (`postgresql`, `mysql`, `memurai`).
+    pub id: String,
+    /// `PostgreSQL 18`, `MySQL 8.4`, `Redis (Memurai)`.
+    pub name: String,
+    pub glyph: Glyph,
+    pub version: String,
+    pub port: u16,
+    pub shown: SvcShown,
+    /// `Copied` replaces the secondary line for 2 s.
+    pub copied: bool,
+    /// DBeaver Community has a driver for it (false for Redis: no `Open in DBeaver` at all).
+    pub dbeaver_driver: bool,
+    /// The uninstall dialog's `{data folder}`; `None` = Redis' text (its data goes too).
+    pub data_folder: Option<String>,
+    /// The Databases client exe's file name (`psql.exe`, `mysql.exe`, `memurai-cli.exe`).
+    pub client: String,
+}
+
+impl Service {
+    fn running(&self) -> bool {
+        self.shown == SvcShown::Running
+    }
+
+    /// Set up and not in the helper: the tray lists it.
+    fn set_up(&self) -> bool {
+        !matches!(
+            self.shown,
+            SvcShown::NotSetUp | SvcShown::Helper(_) | SvcShown::Error(RowError::AccessDenied)
+        )
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ToolKind {
+    /// `{php version} · Composer {composer version}`, or `{php version}`.
+    Php {
+        composer: Option<String>,
+    },
+    DBeaver,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Tool {
+    pub id: String,
+    /// `PHP 8.4`, `DBeaver`.
+    pub name: String,
+    pub version: String,
+    pub kind: ToolKind,
+}
+
+/// The Databases view's state (UI-SPEC "Databases › States"); `List` with no rows is the Empty state.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum DbState {
+    #[default]
+    List,
+    Stopped,
+    ClientMissing,
+    LoginFailed,
+    TimedOut,
+}
+
+/// One database row. Sizes and ages arrive formatted (core's `size_text` / `age_text`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Db {
+    pub name: String,
+    /// PostgreSQL only.
+    pub owner: Option<String>,
+    pub size: String,
+    /// `Changed 2 h ago`, `No changes seen yet`, …
+    pub changed: String,
+    /// Its own login (D17), if any.
+    pub login: Option<String>,
+    pub login_failed: bool,
+    pub copied: bool,
+    /// Redis: the key count (the other fields unused).
+    pub keys: Option<u64>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DbView {
+    /// The service whose databases show.
+    pub service: String,
+    pub state: DbState,
+    pub reading: bool,
+    pub rows: Vec<Db>,
+    /// The server login's user (`Signed in as {user}`).
+    pub server_user: String,
+}
+
+/// The install steps (UI-SPEC "Add › While installing").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AddStep {
+    Waiting,
+    BuildTools,
+    Installing,
+    SettingUp,
+    Pgvector,
+    Done,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AddError {
+    Permission,
+    WingetMissing,
+    /// `Couldn't install. {last line from the job log}`
+    Failed(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AddItem {
+    pub id: String,
+    /// Add's title (`MySQL 8.4 LTS`, `DBeaver Community`).
+    pub name: String,
+    pub description: String,
+    pub glyph: Glyph,
+    pub installed: bool,
+    pub step: Option<AddStep>,
+    pub error: Option<AddError>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SettingsModel {
+    pub stop_on_quit: bool,
+    pub start_with_windows: bool,
+    pub windows_accent: bool,
+}
+
+impl Default for SettingsModel {
+    fn default() -> Self {
+        SettingsModel {
+            stop_on_quit: true,
+            start_with_windows: false,
+            windows_accent: false,
+        }
+    }
+}
+
+/// The open dialog.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DialogModel {
+    /// `Uninstall {name}?` for a service or tool id.
+    Uninstall { id: String },
+    /// `Login for {database}` (`db` set) or `Login for {service name}`. The fields live in the window
+    /// (`login-user` / `login-password`) while it is open.
+    Login {
+        service: String,
+        db: Option<String>,
+        /// The fields' starting values (the window owns them while the dialog is open).
+        user: String,
+        password: String,
+        failed: bool,
+    },
+}
+
+/// The whole UI state.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Model {
+    pub page: Page,
+    /// Installed catalog services, in catalog order.
+    pub services: Vec<Service>,
+    /// Installed tools (PHP, DBeaver), in catalog order.
+    pub tools: Vec<Tool>,
+    pub dbs: DbView,
+    /// One per listed catalog item, in catalog order.
+    pub add: Vec<AddItem>,
+    pub settings: SettingsModel,
+    pub dialog: Option<DialogModel>,
+    /// Quit with Stop on quit on: the tray tooltip says `Khidmat · stopping services…` (A9).
+    pub quitting: bool,
+}
+
+impl Model {
+    pub fn service(&self, id: &str) -> Option<&Service> {
+        self.services.iter().find(|s| s.id == id)
+    }
+
+    pub fn service_mut(&mut self, id: &str) -> Option<&mut Service> {
+        self.services.iter_mut().find(|s| s.id == id)
+    }
+
+    pub fn dbeaver_installed(&self) -> bool {
+        self.tools.iter().any(|t| t.kind == ToolKind::DBeaver)
+    }
+
+    /// The services `Stop all` stops: Running and Starting… (UI-SPEC).
+    pub fn stop_all_targets(&self) -> Vec<String> {
+        self.services
+            .iter()
+            .filter(|s| matches!(s.shown, SvcShown::Running | SvcShown::Starting))
+            .map(|s| s.id.clone())
+            .collect()
+    }
+
+    pub fn running(&self) -> usize {
+        self.services.iter().filter(|s| s.running()).count()
+    }
+
+    /// Any install is under way (one at a time).
+    pub fn installing(&self) -> bool {
+        self.add.iter().any(|a| a.step.is_some())
+    }
+
+    /// A service's or tool's display name.
+    pub fn name_of(&self, id: &str) -> String {
+        self.service(id)
+            .map(|s| s.name.clone())
+            .or_else(|| self.tools.iter().find(|t| t.id == id).map(|t| t.name.clone()))
+            .unwrap_or_default()
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// UI-SPEC's words
+
+pub const APP: &str = "Khidmat";
+pub const FIRST_CLOSE_TITLE: &str = "Khidmat is still running";
+pub const FIRST_CLOSE_TEXT: &str = "It's in the tray. Right-click the icon to start or stop services, or to quit.";
+pub const SOURCE_URL: &str = "https://github.com/MrErrorSan/khidmat";
+/// How long `Copied` and `Done` stay (UI-SPEC).
+pub const FLASH: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// The fixed words of the window.
+pub fn labels() -> Labels {
+    let s = |t: &str| SharedString::from(t);
+    Labels {
+        window_title: s(APP),
+        back: s("Back"),
+        stop_all: s("Stop all"),
+        add: s("Add services and tools"),
+        settings: s("Settings"),
+        refresh: s("Refresh"),
+        services: s("Services"),
+        tools: s("Tools"),
+        no_services: s("No services yet."),
+        no_services_text: s("Add PostgreSQL, MySQL or Redis to get started."),
+        details: s("Details"),
+        set_up: s("Set up"),
+        edit: s("Edit"),
+        install: s("Install"),
+        installed: s("Installed"),
+        add_title: s("Add services and tools"),
+        settings_title: s("Settings"),
+        stop_on_quit: s("Stop all services when Khidmat quits"),
+        start_with_windows: s("Start Khidmat with Windows, in the tray"),
+        windows_accent: s("Use the Windows accent colour"),
+        about: s("About"),
+        version: format!("Khidmat {}", env!("CARGO_PKG_VERSION")).into(),
+        open_log_folder: s("Open log folder"),
+        source: s("Source on GitHub"),
+        cancel: s("Cancel"),
+        user: s("User"),
+        password: s("Password"),
+        show_password: s("Show password"),
+        use_server_login: s("Use server login"),
+        no_databases: s("No databases yet."),
+        no_databases_text: s("Create one in DBeaver, then press Refresh."),
+    }
+}
+
+pub fn count_line(running: usize) -> String {
+    match running {
+        0 => "Nothing running".into(),
+        n => format!("{n} running"),
+    }
+}
+
+fn status(shown: &SvcShown) -> (&'static str, i32) {
+    match shown {
+        SvcShown::Running => ("Running", 1),
+        SvcShown::Stopped => ("Stopped", 0),
+        SvcShown::Starting => ("Starting…", 2),
+        SvcShown::Stopping => ("Stopping…", 2),
+        SvcShown::Error(_) => ("Error", 3),
+        SvcShown::NotSetUp | SvcShown::Helper(_) => ("", 0),
+    }
+}
+
+pub fn error_line(e: RowError, port: u16) -> String {
+    match e {
+        RowError::PortTaken => format!("Port {port} is in use by another program."),
+        RowError::Timeout => "It didn't start in time.".into(),
+        RowError::AccessDenied => "Khidmat can't control this service yet. Use Set up.".into(),
+        RowError::Other => "It stopped with an error.".into(),
+    }
+}
+
+fn helper_line(h: HelperStep) -> &'static str {
+    match h {
+        HelperStep::Waiting => "Waiting for permission…",
+        HelperStep::SettingUp => "Setting up…",
+        HelperStep::Uninstalling => "Uninstalling…",
+    }
+}
+
+pub fn step_line(s: AddStep) -> &'static str {
+    match s {
+        AddStep::Waiting => "Waiting for permission…",
+        AddStep::BuildTools => "Installing Visual Studio Build Tools (once, about 3 GB)…",
+        AddStep::Installing => "Downloading and installing…",
+        AddStep::SettingUp => "Setting up…",
+        AddStep::Pgvector => "Building pgvector…",
+        AddStep::Done => "Done",
+    }
+}
+
+pub fn add_error_line(e: &AddError) -> String {
+    match e {
+        AddError::Permission => "Permission wasn't given.".into(),
+        AddError::WingetMissing => {
+            "Windows Package Manager (winget) is missing. Install \"App Installer\" from the Microsoft Store.".into()
+        }
+        AddError::Failed(last) => format!("Couldn't install. {last}"),
+    }
+}
+
+fn keys_text(n: u64) -> String {
+    if n == 1 {
+        "1 key".into()
+    } else {
+        format!("{n} keys")
+    }
+}
+
+fn entry(text: &str, action: &str, arg: &str) -> MenuEntry {
+    MenuEntry {
+        text: text.into(),
+        action: action.into(),
+        arg: arg.into(),
+        enabled: true,
+        tip: SharedString::new(),
+        separator: false,
+    }
+}
+
+fn separator() -> MenuEntry {
+    MenuEntry {
+        separator: true,
+        enabled: true,
+        ..Default::default()
+    }
+}
+
+fn model<T: Clone + 'static>(v: Vec<T>) -> ModelRc<T> {
+    ModelRc::new(VecModel::from(v))
+}
+
+/// A service row's `⋯` menu (UI-SPEC "Services").
+fn service_menu(s: &Service, dbeaver: bool) -> Vec<MenuEntry> {
+    let id = s.id.as_str();
+    if matches!(s.shown, SvcShown::NotSetUp) {
+        return vec![
+            entry("Open logs", "open-logs", id),
+            separator(),
+            entry("Uninstall…", "uninstall", id),
+        ];
+    }
+    let mut menu = Vec::new();
+    if s.dbeaver_driver {
+        let mut e = entry("Open in DBeaver", "open-dbeaver", id);
+        if !dbeaver {
+            e.enabled = false;
+            e.tip = "Install DBeaver from Add".into();
+        }
+        menu.push(e);
+    }
+    menu.extend([
+        entry("Copy connection URL", "copy-url", id),
+        entry("Open logs", "open-logs", id),
+        separator(),
+        entry("Uninstall…", "uninstall", id),
+    ]);
+    menu
+}
+
+/// The tool menus as plain items ("" = separator); index → action in [`tool_action`].
+fn tool_menu(t: &Tool) -> Vec<SharedString> {
+    let items: &[&str] = match t.kind {
+        ToolKind::Php { .. } => &["Open php.ini", "Open PHP folder", "", "Uninstall…"],
+        ToolKind::DBeaver => &["Open DBeaver", "", "Uninstall…"],
+    };
+    items.iter().map(|&s| s.into()).collect()
+}
+
+/// A tool menu's `("tool-menu", "<id>:<index>")` → (action, id): `open-php-ini`, `open-php-folder`,
+/// `open-dbeaver-app`, `uninstall`.
+pub fn tool_action(m: &Model, arg: &str) -> Option<(&'static str, String)> {
+    let (id, index) = arg.rsplit_once(':')?;
+    let index: usize = index.parse().ok()?;
+    let tool = m.tools.iter().find(|t| t.id == id)?;
+    let action = match (&tool.kind, index) {
+        (ToolKind::Php { .. }, 0) => "open-php-ini",
+        (ToolKind::Php { .. }, 1) => "open-php-folder",
+        (ToolKind::Php { .. }, 3) => "uninstall",
+        (ToolKind::DBeaver, 0) => "open-dbeaver-app",
+        (ToolKind::DBeaver, 2) => "uninstall",
+        _ => return None,
+    };
+    Some((action, id.to_string()))
+}
+
+pub fn service_row(s: &Service, dbeaver: bool) -> ServiceRow {
+    let (word, tone) = status(&s.shown);
+    let line = match &s.shown {
+        SvcShown::NotSetUp => "Installed · not set up yet".to_string(),
+        SvcShown::Helper(h) => helper_line(*h).to_string(),
+        _ if s.copied => "Copied".to_string(),
+        _ => format!("{} · port {}", s.version, s.port),
+    };
+    let error = match &s.shown {
+        SvcShown::Error(e) => error_line(*e, s.port),
+        _ => String::new(),
+    };
+    let denied = s.shown == SvcShown::Error(RowError::AccessDenied);
+    ServiceRow {
+        id: s.id.as_str().into(),
+        name: s.name.as_str().into(),
+        icon: s.glyph.name().into(),
+        line: line.into(),
+        status: word.into(),
+        tone,
+        on: matches!(s.shown, SvcShown::Running | SvcShown::Starting),
+        switch_enabled: !matches!(s.shown, SvcShown::Starting | SvcShown::Stopping),
+        setup: s.shown == SvcShown::NotSetUp || denied,
+        busy: matches!(s.shown, SvcShown::Helper(_)),
+        error: error.into(),
+        dbeaver,
+        has_dbeaver_item: s.dbeaver_driver,
+        menu: model(service_menu(s, dbeaver)),
+        more_label: format!("More for {}", s.name).into(),
+    }
+}
+
+pub fn tool_row(t: &Tool) -> ToolRow {
+    let line = match &t.kind {
+        ToolKind::Php { composer: Some(c) } => format!("{} · Composer {c}", t.version),
+        _ => t.version.clone(),
+    };
+    ToolRow {
+        id: t.id.as_str().into(),
+        name: t.name.as_str().into(),
+        icon: match t.kind {
+            ToolKind::Php { .. } => Glyph::Code,
+            ToolKind::DBeaver => Glyph::Table,
+        }
+        .name()
+        .into(),
+        line: line.into(),
+        menu: model(tool_menu(t)),
+        more_label: format!("More for {}", t.name).into(),
+    }
+}
+
+pub fn db_row(d: &Db, redis: bool, postgres: bool) -> DbRow {
+    let (line, tone) = if d.copied {
+        ("Copied".to_string(), 0)
+    } else if d.login_failed {
+        (
+            format!("Login failed for {}", d.login.as_deref().unwrap_or_default()),
+            3,
+        )
+    } else if redis {
+        (keys_text(d.keys.unwrap_or(0)), 0)
+    } else {
+        let mut parts: Vec<String> = Vec::new();
+        if postgres {
+            if let Some(o) = &d.owner {
+                parts.push(format!("Owner {o}"));
+            }
+        }
+        parts.push(d.size.clone());
+        parts.push(d.changed.clone());
+        if let Some(l) = &d.login {
+            parts.push(format!("Login {l}"));
+        }
+        (parts.join(" · "), 0)
+    };
+    let name = d.name.as_str();
+    let menu = if redis {
+        vec![entry("Copy connection URL", "db-copy", name)]
+    } else {
+        let mut m = vec![
+            entry("Open in DBeaver", "db-dbeaver", name),
+            entry("Copy connection URL", "db-copy", name),
+            entry("Edit login…", "db-login", name),
+        ];
+        if d.login.is_some() {
+            m.push(entry("Use server login", "db-clear-login", name));
+        }
+        m
+    };
+    DbRow {
+        name: name.into(),
+        line: line.into(),
+        line_tone: tone,
+        own_login: d.login.is_some(),
+        dbeaver: !redis,
+        menu: model(menu),
+        more_label: format!("More for {name}").into(),
+    }
+}
+
+pub fn db_page(m: &Model) -> DbPage {
+    let v = &m.dbs;
+    let Some(s) = m.service(&v.service) else {
+        return DbPage::default();
+    };
+    let redis = s.glyph == Glyph::Bolt;
+    let name = s.name.as_str();
+    let (state, message, button, accent, action) = match v.state {
+        DbState::List => (0, String::new(), String::new(), false, ""),
+        DbState::Stopped => (
+            1,
+            format!("{name} is stopped."),
+            format!("Start {name}"),
+            true,
+            "start-server",
+        ),
+        DbState::ClientMissing => (
+            2,
+            format!("Can't find {}. Reinstall {name} from Add.", s.client),
+            String::new(),
+            false,
+            "",
+        ),
+        DbState::LoginFailed => (
+            3,
+            format!("Khidmat couldn't sign in as {}.", v.server_user),
+            "Edit login".to_string(),
+            false,
+            "edit-server-login",
+        ),
+        DbState::TimedOut => (
+            4,
+            format!("{name} didn't answer in 5 seconds."),
+            "Try again".to_string(),
+            false,
+            "refresh",
+        ),
+    };
+    // The server line shows with the list (and its empty state); Redis has none.
+    let login_line = if redis || v.state != DbState::List {
+        String::new()
+    } else {
+        format!("Signed in as {}", v.server_user)
+    };
+    DbPage {
+        service: s.id.as_str().into(),
+        title: name.into(),
+        sub: format!("Databases · 127.0.0.1:{}", s.port).into(),
+        login_line: login_line.into(),
+        reading: v.reading,
+        state,
+        message: message.into(),
+        button: button.into(),
+        button_accent: accent,
+        button_action: action.into(),
+    }
+}
+
+pub fn add_row(a: &AddItem, installing: bool) -> AddRow {
+    let busy = a.step.is_some();
+    AddRow {
+        id: a.id.as_str().into(),
+        name: a.name.as_str().into(),
+        text: a.description.as_str().into(),
+        installed: a.installed,
+        enabled: !installing,
+        busy,
+        step: a.step.map(step_line).unwrap_or_default().into(),
+        error: a.error.as_ref().map(add_error_line).unwrap_or_default().into(),
+        tooltip: if installing && !busy {
+            "One install at a time".into()
+        } else {
+            SharedString::new()
+        },
+        icon: a.glyph.name().into(),
+        done: a.step == Some(AddStep::Done),
+    }
+}
+
+pub fn dialog(m: &Model) -> Dialog {
+    let Some(d) = &m.dialog else {
+        return Dialog::default();
+    };
+    match d {
+        DialogModel::Uninstall { id } => {
+            let name = m.name_of(id);
+            let text = match m.service(id) {
+                Some(Service {
+                    data_folder: Some(folder),
+                    ..
+                }) => format!("This removes the program. Your data stays in {folder}."),
+                Some(_) => "This removes Redis (Memurai). Its data is removed too.".to_string(),
+                None => format!("This removes {name} from this PC."),
+            };
+            Dialog {
+                shown: true,
+                title: format!("Uninstall {name}?").into(),
+                text: text.into(),
+                primary: "Uninstall".into(),
+                action: format!("uninstall:{id}").into(),
+                ..Default::default()
+            }
+        }
+        DialogModel::Login {
+            service, db, failed, ..
+        } => {
+            let title = match db {
+                Some(db) => format!("Login for {db}"),
+                None => format!("Login for {}", m.name_of(service)),
+            };
+            let own = db
+                .as_ref()
+                .and_then(|n| m.dbs.rows.iter().find(|r| &r.name == n))
+                .is_some_and(|r| r.login.is_some());
+            Dialog {
+                shown: true,
+                title: title.into(),
+                primary: "Save".into(),
+                action: match db {
+                    Some(db) => format!("login:{service}:{db}"),
+                    None => format!("login:{service}"),
+                }
+                .into(),
+                login: true,
+                error: if *failed { "That login didn't work." } else { "" }.into(),
+                clear: own,
+                ..Default::default()
+            }
+        }
+    }
+}
+
+/// Pushes the model into the window.
+pub fn render(ui: &MainWindow, m: &Model) {
+    let dbeaver = m.dbeaver_installed();
+    ui.set_view(match m.page {
+        Page::Services => crate::View::Services,
+        Page::Databases => crate::View::Databases,
+        Page::Add => crate::View::Add,
+        Page::Settings => crate::View::Settings,
+    });
+    ui.set_home(Home {
+        title: APP.into(),
+        count: count_line(m.running()).into(),
+        stop_all_enabled: !m.stop_all_targets().is_empty(),
+        empty: m.services.is_empty(),
+    });
+    ui.set_services(model(m.services.iter().map(|s| service_row(s, dbeaver)).collect()));
+    ui.set_tools(model(m.tools.iter().map(tool_row).collect()));
+    let redis = m.service(&m.dbs.service).is_some_and(|s| s.glyph == Glyph::Bolt);
+    let postgres = m.dbs.service == "postgresql";
+    // Rows arrive in UI-SPEC order from core (`dbs::parse`: by name, Redis by number).
+    ui.set_dbs(model(m.dbs.rows.iter().map(|d| db_row(d, redis, postgres)).collect()));
+    ui.set_db(db_page(m));
+    let installing = m.installing();
+    ui.set_add_rows(model(m.add.iter().map(|a| add_row(a, installing)).collect()));
+    ui.set_settings(Settings {
+        stop_on_quit: m.settings.stop_on_quit,
+        start_with_windows: m.settings.start_with_windows,
+        windows_accent: m.settings.windows_accent,
+    });
+    ui.set_windows_accent(m.settings.windows_accent);
+    ui.set_dialog(dialog(m));
+}
+
+/// The tray: badge, tooltip, one item per set-up service, and whether `Stop all` is enabled (UI-SPEC "Tray").
+pub fn tray(m: &Model) -> (Badge, String, Vec<TrayItem>, bool) {
+    let running = m.running();
+    let badge = if running > 0 { Badge::Check } else { Badge::Off };
+    let tip = if m.quitting {
+        "Khidmat · stopping services…".to_string()
+    } else if running == 0 {
+        "Khidmat · nothing running".to_string()
+    } else {
+        format!("Khidmat · {running} running")
+    };
+    let items = m
+        .services
+        .iter()
+        .filter(|s| s.set_up())
+        .map(|s| {
+            let (text, enabled) = match s.shown {
+                SvcShown::Starting => (format!("{} (starting…)", s.name), false),
+                SvcShown::Stopping => (format!("{} (stopping…)", s.name), false),
+                SvcShown::Running => (format!("Stop {}", s.name), true),
+                _ => (format!("Start {}", s.name), true),
+            };
+            TrayItem {
+                id: s.id.as_str().into(),
+                text: text.into(),
+                enabled,
+            }
+        })
+        .collect();
+    (badge, tip, items, !m.stop_all_targets().is_empty())
+}
+
+pub const TRAY_STOP_ALL: &str = "Stop all";
+pub const TRAY_OPEN: &str = "Open Khidmat";
+pub const TRAY_QUIT: &str = "Quit";
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Sample states (`--ui-state <name>`), with realistic values
+
+/// The `--ui-state` names. Between them they show every UI-SPEC state and string; the rest (the menus, the other
+/// dialog variants, the helper and install steps in motion) are reached from them by clicking (`app.rs`, sample path).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UiState {
+    Off,
+    HomeEmpty,
+    Home,
+    HomeRunning,
+    HomeBusy,
+    HomeSetup,
+    HomeError,
+    Dbs,
+    DbsStopped,
+    DbsEmpty,
+    DbsLoginFailed,
+    DbsRedis,
+    Add,
+    AddInstalling,
+    AddError,
+    Settings,
+    DialogUninstall,
+    DialogLogin,
+}
+
+impl UiState {
+    pub const NAMES: [&'static str; 17] = [
+        "home-empty",
+        "home",
+        "home-running",
+        "home-busy",
+        "home-setup",
+        "home-error",
+        "dbs",
+        "dbs-stopped",
+        "dbs-empty",
+        "dbs-login-failed",
+        "dbs-redis",
+        "add",
+        "add-installing",
+        "add-error",
+        "settings",
+        "dialog-uninstall",
+        "dialog-login",
+    ];
+
+    pub fn from_name(name: &str) -> Option<UiState> {
+        use UiState::*;
+        Some(match name {
+            "home-empty" => HomeEmpty,
+            "home" => Home,
+            "home-running" => HomeRunning,
+            "home-busy" => HomeBusy,
+            "home-setup" => HomeSetup,
+            "home-error" => HomeError,
+            "dbs" => Dbs,
+            "dbs-stopped" => DbsStopped,
+            "dbs-empty" => DbsEmpty,
+            "dbs-login-failed" => DbsLoginFailed,
+            "dbs-redis" => DbsRedis,
+            "add" => Add,
+            "add-installing" => AddInstalling,
+            "add-error" => AddError,
+            "settings" => Settings,
+            "dialog-uninstall" => DialogUninstall,
+            "dialog-login" => DialogLogin,
+            _ => return None,
+        })
+    }
+}
+
+pub fn sample_service(id: &str, shown: SvcShown) -> Service {
+    let (name, glyph, version, port, folder, client) = match id {
+        "postgresql" => (
+            "PostgreSQL 18",
+            Glyph::Database,
+            "18.7",
+            5432,
+            Some(r"C:\Program Files\PostgreSQL\18\data"),
+            "psql.exe",
+        ),
+        "mysql" => (
+            "MySQL 8.4",
+            Glyph::Database,
+            "8.4.9",
+            3306,
+            Some(r"C:\ProgramData\Khidmat\mysql\data"),
+            "mysql.exe",
+        ),
+        _ => ("Redis (Memurai)", Glyph::Bolt, "4.1.2", 6379, None, "memurai-cli.exe"),
+    };
+    Service {
+        id: id.into(),
+        name: name.into(),
+        glyph,
+        version: version.into(),
+        port,
+        shown,
+        copied: false,
+        dbeaver_driver: glyph == Glyph::Database,
+        data_folder: folder.map(Into::into),
+        client: client.into(),
+    }
+}
+
+pub fn sample_tool(id: &str) -> Tool {
+    match id {
+        "php" => Tool {
+            id: "php".into(),
+            name: "PHP 8.4".into(),
+            version: "8.4.28".into(),
+            kind: ToolKind::Php {
+                composer: Some("2.9.2".into()),
+            },
+        },
+        _ => Tool {
+            id: "dbeaver".into(),
+            name: "DBeaver".into(),
+            version: "26.3.0".into(),
+            kind: ToolKind::DBeaver,
+        },
+    }
+}
+
+/// The Add list in catalog order, with UI-SPEC's names and descriptions.
+pub fn sample_add() -> Vec<AddItem> {
+    let item = |id: &str, name: &str, description: &str, glyph| AddItem {
+        id: id.into(),
+        name: name.into(),
+        description: description.into(),
+        glyph,
+        installed: false,
+        step: None,
+        error: None,
+    };
+    vec![
+        item(
+            "postgresql",
+            "PostgreSQL 18",
+            "With pgvector. Port 5432.",
+            Glyph::Database,
+        ),
+        item("mysql", "MySQL 8.4 LTS", "Port 3306.", Glyph::Database),
+        item(
+            "memurai",
+            "Redis (Memurai)",
+            "Redis-compatible. Port 6379. The free edition stops every 10 days; start it again here.",
+            Glyph::Bolt,
+        ),
+        item(
+            "php",
+            "PHP 8.4",
+            "With Composer and the common extensions.",
+            Glyph::Code,
+        ),
+        item(
+            "dbeaver",
+            "DBeaver Community",
+            "Database client for all of the above.",
+            Glyph::Table,
+        ),
+    ]
+}
+
+fn db(name: &str, owner: Option<&str>, size: &str, changed: &str, login: Option<&str>) -> Db {
+    Db {
+        name: name.into(),
+        owner: owner.map(Into::into),
+        size: size.into(),
+        changed: changed.into(),
+        login: login.map(Into::into),
+        ..Default::default()
+    }
+}
+
+pub fn sample_dbs(service: &str) -> Vec<Db> {
+    match service {
+        "postgresql" => vec![
+            db("chunker", Some("postgres"), "1.2 GB", "Changed just now", None),
+            db(
+                "chunker_eval_2026_embeddings_backup",
+                Some("postgres"),
+                "312 MB",
+                "Changed 2026-10-02",
+                None,
+            ),
+            db("dipgos_dev", Some("dipgos"), "84 MB", "Changed 2 h ago", Some("dipgos")),
+            db(
+                "dipgos_test",
+                Some("dipgos"),
+                "9 MB",
+                "No changes seen yet",
+                Some("dipgos"),
+            ),
+            Db {
+                login_failed: true,
+                ..db(
+                    "legacy_crm",
+                    Some("crm_app"),
+                    "56 MB",
+                    "Changed 14 d ago",
+                    Some("crm_app"),
+                )
+            },
+            db("postgres", Some("postgres"), "7 MB", "Changed 14 d ago", None),
+        ],
+        "mysql" => vec![
+            db("laravel_app", None, "640 KB", "No changes seen yet", None),
+            db("shop_local", None, "48 MB", "Changed 5 min ago", None),
+            db("wordpress", None, "22 MB", "Changed 3 d ago", None),
+        ],
+        _ => vec![
+            Db {
+                name: "db0".into(),
+                keys: Some(1284),
+                ..Default::default()
+            },
+            Db {
+                name: "db1".into(),
+                keys: Some(1),
+                ..Default::default()
+            },
+        ],
+    }
+}
+
+pub fn server_user(service: &str) -> &'static str {
+    match service {
+        "mysql" => "root",
+        "postgresql" => "postgres",
+        _ => "",
+    }
+}
+
+/// The model a sample state starts from.
+pub fn sample(state: UiState) -> Model {
+    use SvcShown::*;
+    let svc = sample_service;
+    let three = |a: SvcShown, b: SvcShown, c: SvcShown| vec![svc("postgresql", a), svc("mysql", b), svc("memurai", c)];
+    let mut m = Model {
+        services: three(Running, Stopped, Stopped),
+        tools: vec![sample_tool("php"), sample_tool("dbeaver")],
+        add: sample_add(),
+        dbs: DbView {
+            service: "postgresql".into(),
+            rows: sample_dbs("postgresql"),
+            server_user: "postgres".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    match state {
+        UiState::Off | UiState::Home => {}
+        UiState::HomeEmpty => {
+            m.services.clear();
+            m.tools.clear();
+        }
+        UiState::HomeRunning => {
+            // All three running; Copy connection URL was just used on PostgreSQL; DBeaver isn't installed, so its
+            // menu shows `Open in DBeaver` disabled with `Install DBeaver from Add`.
+            m.services = three(Running, Running, Running);
+            m.services[0].copied = true;
+            m.tools = vec![sample_tool("php")];
+        }
+        UiState::HomeBusy => m.services = three(Starting, Stopping, Error(RowError::Other)),
+        UiState::HomeSetup => {
+            m.services = three(Running, NotSetUp, Helper(HelperStep::SettingUp));
+            m.tools = vec![Tool {
+                kind: ToolKind::Php { composer: None },
+                ..sample_tool("php")
+            }];
+        }
+        UiState::HomeError => {
+            m.services = three(
+                Error(RowError::PortTaken),
+                Error(RowError::Timeout),
+                Error(RowError::AccessDenied),
+            );
+        }
+        UiState::Dbs => {
+            m.page = Page::Databases;
+            m.dbs.rows[3].copied = true;
+        }
+        UiState::DbsStopped => {
+            m.page = Page::Databases;
+            m.services = three(Stopped, Running, Stopped);
+            m.dbs.state = DbState::Stopped;
+            m.dbs.rows.clear();
+        }
+        UiState::DbsEmpty => {
+            m.page = Page::Databases;
+            m.services = three(Stopped, Running, Stopped);
+            m.dbs = DbView {
+                service: "mysql".into(),
+                server_user: "root".into(),
+                ..Default::default()
+            };
+        }
+        UiState::DbsLoginFailed => {
+            m.page = Page::Databases;
+            m.dbs.state = DbState::LoginFailed;
+            m.dbs.rows.clear();
+        }
+        UiState::DbsRedis => {
+            // Reading: the bar under the header, the previous list below.
+            m.page = Page::Databases;
+            m.services = three(Running, Stopped, Running);
+            m.dbs = DbView {
+                service: "memurai".into(),
+                reading: true,
+                rows: sample_dbs("memurai"),
+                ..Default::default()
+            };
+        }
+        // Add: PostgreSQL and DBeaver installed, the rest not (the mock's).
+        UiState::Add => {
+            m.page = Page::Add;
+            m.services = vec![svc("postgresql", Running)];
+            m.tools = vec![sample_tool("dbeaver")];
+        }
+        UiState::AddInstalling => {
+            m.page = Page::Add;
+            m.services.clear();
+            m.tools = vec![sample_tool("dbeaver")];
+            m.add[0].step = Some(AddStep::BuildTools);
+        }
+        UiState::AddError => {
+            m.page = Page::Add;
+            m.services = vec![svc("postgresql", Running)];
+            m.tools = vec![sample_tool("dbeaver")];
+            m.add[1].error = Some(AddError::Permission);
+            m.add[2].error = Some(AddError::WingetMissing);
+            m.add[3].error = Some(AddError::Failed(
+                "MSI exited with code 1603 (fatal error during installation).".into(),
+            ));
+        }
+        UiState::Settings => m.page = Page::Settings,
+        UiState::DialogUninstall => {
+            m.dialog = Some(DialogModel::Uninstall {
+                id: "postgresql".into(),
+            })
+        }
+        UiState::DialogLogin => {
+            m.page = Page::Databases;
+            m.dialog = Some(DialogModel::Login {
+                service: "postgresql".into(),
+                db: Some("dipgos_dev".into()),
+                user: "dipgos".into(),
+                password: "dipgos-dev-2026".into(),
+                failed: true,
+            });
+        }
+    }
+    let present: Vec<String> = m
+        .services
+        .iter()
+        .map(|s| s.id.clone())
+        .chain(m.tools.iter().map(|t| t.id.clone()))
+        .collect();
+    for a in &mut m.add {
+        a.installed = a.step.is_none() && present.contains(&a.id);
+    }
+    m
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_ui_state_name_resolves() {
+        for name in UiState::NAMES {
+            assert!(UiState::from_name(name).is_some(), "{name}");
+        }
+        assert!(UiState::from_name("nope").is_none());
+    }
+
+    #[test]
+    fn count_line_words() {
+        assert_eq!(count_line(0), "Nothing running");
+        assert_eq!(count_line(1), "1 running");
+        assert_eq!(count_line(3), "3 running");
+    }
+
+    #[test]
+    fn stop_all_targets_running_and_starting_only() {
+        let m = sample(UiState::HomeBusy);
+        assert_eq!(m.stop_all_targets(), vec!["postgresql".to_string()]);
+        let m = sample(UiState::HomeError);
+        assert!(m.stop_all_targets().is_empty());
+    }
+
+    #[test]
+    fn service_row_lines() {
+        let r = service_row(&sample_service("postgresql", SvcShown::Running), true);
+        assert_eq!(r.line.as_str(), "18.7 · port 5432");
+        assert_eq!(r.status.as_str(), "Running");
+        let r = service_row(&sample_service("mysql", SvcShown::NotSetUp), true);
+        assert_eq!(r.line.as_str(), "Installed · not set up yet");
+        assert!(r.setup);
+        let r = service_row(
+            &sample_service("memurai", SvcShown::Error(RowError::AccessDenied)),
+            true,
+        );
+        assert!(r.setup);
+        assert_eq!(r.error.as_str(), "Khidmat can't control this service yet. Use Set up.");
+        let r = service_row(
+            &sample_service("postgresql", SvcShown::Error(RowError::PortTaken)),
+            true,
+        );
+        assert_eq!(r.error.as_str(), "Port 5432 is in use by another program.");
+    }
+
+    #[test]
+    fn redis_has_no_dbeaver_item() {
+        let s = sample_service("memurai", SvcShown::Running);
+        assert!(service_menu(&s, true).iter().all(|e| e.text != "Open in DBeaver"));
+        let pg = sample_service("postgresql", SvcShown::Running);
+        let open = service_menu(&pg, false).into_iter().next().unwrap();
+        assert!(!open.enabled);
+        assert_eq!(open.tip.as_str(), "Install DBeaver from Add");
+    }
+
+    #[test]
+    fn db_lines() {
+        let rows = sample_dbs("postgresql");
+        let dev = db_row(&rows[2], false, true);
+        assert_eq!(
+            dev.line.as_str(),
+            "Owner dipgos · 84 MB · Changed 2 h ago · Login dipgos"
+        );
+        let failed = db_row(&rows[4], false, true);
+        assert_eq!(failed.line.as_str(), "Login failed for crm_app");
+        assert_eq!(failed.line_tone, 3);
+        let r = sample_dbs("memurai");
+        assert_eq!(db_row(&r[0], true, false).line.as_str(), "1284 keys");
+        assert_eq!(db_row(&r[1], true, false).line.as_str(), "1 key");
+    }
+
+    #[test]
+    fn tray_menu_and_tip() {
+        let (badge, tip, items, stop) = tray(&sample(UiState::Home));
+        assert_eq!(badge, Badge::Check);
+        assert_eq!(tip, "Khidmat · 1 running");
+        assert_eq!(items[0].text.as_str(), "Stop PostgreSQL 18");
+        assert_eq!(items[1].text.as_str(), "Start MySQL 8.4");
+        assert!(stop);
+        let (_, _, items, _) = tray(&sample(UiState::HomeSetup));
+        // Not set up and helper rows are left out.
+        assert_eq!(items.len(), 1);
+        let (badge, tip, items, stop) = tray(&sample(UiState::HomeBusy));
+        assert_eq!(badge, Badge::Off);
+        assert_eq!(tip, "Khidmat · nothing running");
+        assert_eq!(items[0].text.as_str(), "PostgreSQL 18 (starting…)");
+        assert!(!items[0].enabled);
+        assert_eq!(items[1].text.as_str(), "MySQL 8.4 (stopping…)");
+        assert!(stop);
+    }
+
+    #[test]
+    fn uninstall_texts() {
+        let mut m = sample(UiState::Home);
+        let text = |m: &Model| dialog(m).text.to_string();
+        m.dialog = Some(DialogModel::Uninstall {
+            id: "postgresql".into(),
+        });
+        assert_eq!(
+            text(&m),
+            r"This removes the program. Your data stays in C:\Program Files\PostgreSQL\18\data."
+        );
+        m.dialog = Some(DialogModel::Uninstall { id: "memurai".into() });
+        assert_eq!(text(&m), "This removes Redis (Memurai). Its data is removed too.");
+        m.dialog = Some(DialogModel::Uninstall { id: "php".into() });
+        assert_eq!(text(&m), "This removes PHP 8.4 from this PC.");
+        assert_eq!(dialog(&m).title.as_str(), "Uninstall PHP 8.4?");
+    }
+
+    #[test]
+    fn tool_menu_indices_map_to_actions() {
+        let m = sample(UiState::Home);
+        assert_eq!(tool_action(&m, "php:0"), Some(("open-php-ini", "php".into())));
+        assert_eq!(tool_action(&m, "php:3"), Some(("uninstall", "php".into())));
+        assert_eq!(tool_action(&m, "dbeaver:2"), Some(("uninstall", "dbeaver".into())));
+        assert_eq!(tool_action(&m, "php:2"), None);
+    }
+}

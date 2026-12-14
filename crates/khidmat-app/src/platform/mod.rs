@@ -1,15 +1,32 @@
 //! OS integration (D19): the only place with `cfg(target_os)` / `cfg(windows)` or `windows-sys`. The rest of the app
-//! calls only the functions below. One module per concern, `#[cfg(target_os)]` inside each (thinkvision-control's
-//! layout); v1 fills Windows, and other OSes compile to stubs that return `Unsupported` until v0.2.
-//!
-//! SKELETON: every body here is a stub; the `platform` task fills them (plan, "Platform API").
+//! calls only the functions below. One module per concern, `#[cfg(...)]` inside each (thinkvision-control's
+//! layout); v1 fills Windows, Linux keeps thinkvision-control's branches (instance, autostart, clipboard, folders),
+//! and the rest compiles to stubs that return `Unsupported` until v0.2.
+// Callers arrive in wave 3 (controller, helper).
 #![allow(dead_code)]
+
+pub mod autostart;
+pub mod clipboard;
+pub mod efficiency;
+pub mod elevate;
+pub mod installed;
+pub mod instance;
+pub mod run;
+pub mod scm;
+pub mod shell;
+pub mod sys;
 
 use khidmat_core::catalog::Item;
 use khidmat_core::svc::{SvcError, SvcInfo};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
+
+// The window, tray and helper (wave 3) call these.
+#[allow(unused_imports)]
+pub use run::run_streaming;
+#[allow(unused_imports)]
+pub use shell::{dpi_aware, notify, round_corners, taskbar_light, work_area, SCREEN_AT};
 
 /// Khidmat's folders (spec, "Files on disk").
 #[derive(Clone, Debug)]
@@ -55,105 +72,153 @@ pub enum ElevateError {
 }
 
 /// The installed service's state, or `Err(NotInstalled)`.
-pub fn svc_query(_item: &Item) -> Result<SvcInfo, SvcError> {
-    Err(SvcError::Unsupported)
+pub fn svc_query(item: &Item) -> Result<SvcInfo, SvcError> {
+    scm::query(service_name(item)?)
 }
 
-pub fn svc_start(_item: &Item) -> Result<(), SvcError> {
-    Err(SvcError::Unsupported)
+pub fn svc_start(item: &Item) -> Result<(), SvcError> {
+    scm::start(service_name(item)?)
 }
 
-pub fn svc_stop(_item: &Item) -> Result<(), SvcError> {
-    Err(SvcError::Unsupported)
+pub fn svc_stop(item: &Item) -> Result<(), SvcError> {
+    scm::stop(service_name(item)?)
+}
+
+/// The item's service name on this OS; an item without one is "not installed" as a service.
+fn service_name(item: &Item) -> Result<&str, SvcError> {
+    item.os()
+        .and_then(|os| os.service.as_deref())
+        .ok_or(SvcError::NotInstalled)
 }
 
 /// Runs `khidmat --elevated <job>` as admin (Windows `runas`; Linux `pkexec` in v0.2) and waits; its exit code.
-pub fn elevate(_job: &Path) -> Result<i32, ElevateError> {
-    Err(ElevateError::Unsupported)
+pub fn elevate(job: &Path) -> Result<i32, ElevateError> {
+    elevate::run(job)
 }
 
 /// Runs `exe` with no window, extra `env`, killed after `timeout`.
-pub fn run_hidden(_exe: &Path, _args: &[String], _env: &[(String, String)], _timeout: Duration) -> RunOutput {
-    RunOutput::default()
+pub fn run_hidden(exe: &Path, args: &[String], env: &[(String, String)], timeout: Duration) -> RunOutput {
+    run::run_hidden(exe, args, env, timeout)
 }
 
 /// Start with Windows (`HKCU\…\Run\Khidmat` = `"<exe>" --tray`).
-pub fn set_autostart(_on: bool) -> io::Result<()> {
-    Err(io::ErrorKind::Unsupported.into())
+pub fn set_autostart(on: bool) -> io::Result<()> {
+    autostart::apply(on)
 }
 
-pub fn copy_text(_text: &str) -> bool {
-    false
+pub fn copy_text(text: &str) -> bool {
+    clipboard::set(text)
 }
 
 /// Opens a folder or file with its default program.
-pub fn open_path(_path: &Path) -> bool {
-    false
+pub fn open_path(path: &Path) -> bool {
+    shell::open(&path.to_string_lossy())
 }
 
-pub fn open_url(_url: &str) -> bool {
-    false
+pub fn open_url(url: &str) -> bool {
+    shell::open(url)
 }
 
 /// Starts `exe` detached (DBeaver).
-pub fn spawn(_exe: &Path, _args: &[String]) -> bool {
-    false
+pub fn spawn(exe: &Path, args: &[String]) -> bool {
+    run::spawn(exe, args)
 }
 
+/// Windows: `%APPDATA%\Khidmat\{config,state}.toml`, `%LOCALAPPDATA%\Khidmat\{jobs,cache,khidmat.log}`.
+/// Linux (v0.2 settles it): `$XDG_CONFIG_HOME/khidmat/{config,state}.toml`, `$XDG_STATE_HOME/khidmat/{jobs,khidmat.log}`,
+/// `$XDG_CACHE_HOME/khidmat`.
 pub fn dirs() -> Dirs {
-    let base = std::env::temp_dir().join("Khidmat");
+    #[cfg(windows)]
+    let (roaming, local, cache) = {
+        let env = |name: &str, rel: &str| {
+            std::env::var_os(name)
+                .map(PathBuf::from)
+                .filter(|p| p.is_absolute())
+                .unwrap_or_else(|| home().join(rel))
+                .join("Khidmat")
+        };
+        let local = env("LOCALAPPDATA", r"AppData\Local");
+        (env("APPDATA", r"AppData\Roaming"), local.clone(), local.join("cache"))
+    };
+    #[cfg(not(windows))]
+    let (roaming, local, cache) = (
+        xdg("XDG_CONFIG_HOME", ".config").join("khidmat"),
+        xdg("XDG_STATE_HOME", ".local/state").join("khidmat"),
+        xdg("XDG_CACHE_HOME", ".cache").join("khidmat"),
+    );
     Dirs {
-        config_file: base.join("config.toml"),
-        state_file: base.join("state.toml"),
-        jobs: base.join("jobs"),
-        cache: base.join("cache"),
-        log_file: base.join("khidmat.log"),
+        config_file: roaming.join("config.toml"),
+        state_file: roaming.join("state.toml"),
+        jobs: local.join("jobs"),
+        cache,
+        log_file: local.join("khidmat.log"),
     }
 }
 
+fn home() -> PathBuf {
+    #[allow(deprecated)]
+    std::env::home_dir().unwrap_or_else(|| PathBuf::from("."))
+}
+
+/// An XDG base directory when set to an absolute path, else `~/<fallback>`.
+#[cfg(not(windows))]
+fn xdg(var: &str, fallback: &str) -> PathBuf {
+    std::env::var_os(var)
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .unwrap_or_else(|| home().join(fallback))
+}
+
+/// `$XDG_CONFIG_HOME` or `~/.config` (the autostart folder lives under it).
+#[cfg(not(windows))]
+fn config_home() -> PathBuf {
+    xdg("XDG_CONFIG_HOME", ".config")
+}
+
 /// The uninstall-registry entry whose `DisplayName` starts with `display_name`.
-pub fn installed(_display_name: &str) -> Option<Installed> {
-    None
+pub fn installed(display_name: &str) -> Option<Installed> {
+    installed::find(display_name)
 }
 
 /// The current user's SID string (`S-1-5-21-…`).
 pub fn user_sid() -> String {
-    String::new()
+    sys::user_sid()
 }
 
 /// Local time's offset from UTC, in seconds.
 pub fn utc_offset_secs() -> i64 {
-    0
+    sys::utc_offset_secs()
 }
 
 /// The process listening on 127.0.0.1:`port`, if any.
-pub fn port_pid(_port: u16) -> Option<u32> {
-    None
+pub fn port_pid(port: u16) -> Option<u32> {
+    sys::port_pid(port)
 }
 
-// ---- Shell helpers (Raasta's `platform/mod.rs`; the window and tray code calls these) ----
-
-pub mod efficiency;
-pub mod instance;
-
-/// The screen Khidmat opens on: the primary one, or the one at `--screen-at X,Y` (a test flag for the UI audit).
-pub static SCREEN_AT: std::sync::OnceLock<(i32, i32)> = std::sync::OnceLock::new();
-
-/// Per-monitor DPI awareness before any window exists.
-pub fn dpi_aware() {}
-
-/// That screen's work area in physical pixels (x, y, width, height) and its DPI scale (1.0 = 96 dpi).
-pub fn work_area() -> ((i32, i32, i32, i32), f32) {
-    ((0, 0, 1920, 1040), 1.0)
+/// A NUL-terminated UTF-16 copy of `s` for Win32 calls.
+pub fn wide(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-/// True when the taskbar is light (the tray badge's background).
-pub fn taskbar_light() -> bool {
-    false
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dirs_are_under_khidmat() {
+        let d = dirs();
+        assert!(d.config_file.ends_with("config.toml"));
+        assert!(d
+            .state_file
+            .parent()
+            .unwrap()
+            .ends_with(if cfg!(windows) { "Khidmat" } else { "khidmat" }));
+        assert!(d.jobs.ends_with("jobs"));
+        assert!(d.log_file.ends_with("khidmat.log"));
+    }
+
+    #[test]
+    fn wide_ends_with_nul() {
+        assert_eq!(wide("ab"), [97, 98, 0]);
+    }
 }
-
-/// Windows 11 rounds the window's corners.
-pub fn round_corners(_hwnd: isize) {}
-
-/// A tray notification on Slint's tray icon (the first close, UI-SPEC).
-pub fn notify(_title: &str, _text: &str) {}

@@ -1,6 +1,10 @@
 # Khidmat's catalog (D7): every service and tool it can install. Embedded into khidmat-core.
 # OS-neutral fields on the item; OS-specific ones in [item.windows] (D19; v0.2 adds [item.linux]).
-# SKELETON: one item so the contract parses; the catalog-data task fills in all six.
+# Paths in [item.windows] are relative to `home` unless absolute; `%NAME%` is an environment variable.
+# `install_args` is passed as winget --override (it replaces winget's own switches); absent = --silent.
+# Where each switch comes from: docs/superpowers/plans/catalog-findings.md.
+
+# --- Services ----------------------------------------------------------------------------------------------------
 
 [[item]]
 id = "postgresql"
@@ -18,6 +22,7 @@ description = "With pgvector. Port 5432."
 
 [item.windows]
 winget = "PostgreSQL.PostgreSQL.18"
+install_args = "--mode unattended --unattendedmodeui none --superpassword postgres --serverport 5432 --disable-components stackbuilder"
 service = "postgresql-x64-18"
 home = 'C:\Program Files\PostgreSQL\18'
 client = 'bin\psql.exe'
@@ -25,3 +30,84 @@ logs = 'data\log'
 data = 'data'
 requires = ["buildtools"]
 display_name = "PostgreSQL 18"
+
+[[item]]
+id = "mysql"
+name = "MySQL 8.4"
+add_name = "MySQL 8.4 LTS"
+kind = "service"
+port = 3306
+engine = "mysql"
+user = "root"
+password = "root"
+init = ["mysql"]
+dbeaver_driver = "mysql8"
+description = "Port 3306."
+
+[item.windows]
+winget = "Oracle.MySQL"
+service = "MySQL84"
+home = 'C:\Program Files\MySQL\MySQL Server 8.4'
+client = 'bin\mysql.exe'
+logs = 'C:\ProgramData\Khidmat\mysql\data'
+data = 'C:\ProgramData\Khidmat\mysql\data'
+display_name = "MySQL Server 8.4"
+
+[[item]]
+id = "memurai"
+name = "Redis (Memurai)"
+kind = "service"
+port = 6379
+engine = "redis"
+database = "0"
+description = "Redis-compatible. Port 6379. The free edition stops every 10 days; start it again here."
+
+[item.windows]
+winget = "Memurai.MemuraiDeveloper"
+install_args = "/quiet /norestart ADD_FIREWALL_RULE=0"
+service = "Memurai"
+home = 'C:\Program Files\Memurai'
+client = 'memurai-cli.exe'
+logs = '.'                   # the folder holding memurai-log.txt (A7: Open logs opens a folder)
+display_name = "Memurai"
+
+# --- Tools -------------------------------------------------------------------------------------------------------
+
+[[item]]
+id = "php"
+name = "PHP 8.4"
+kind = "tool"
+init = ["php"]
+description = "With Composer and the common extensions."
+
+[item.windows]
+winget = "PHP.PHP.NTS.8.4"
+home = '%LOCALAPPDATA%\Microsoft\WinGet\Packages\PHP.PHP.NTS.8.4_Microsoft.Winget.Source_8wekyb3d8bbwe'
+client = 'php.exe'
+display_name = "PHP 8.4"
+
+[[item]]
+id = "dbeaver"
+name = "DBeaver"
+add_name = "DBeaver Community"
+kind = "tool"
+description = "Database client for all of the above."
+
+[item.windows]
+winget = "DBeaver.DBeaver.Community"
+home = '%LOCALAPPDATA%\DBeaver'
+client = 'dbeaver.exe'
+display_name = "DBeaver"
+
+# --- Dependencies (never listed) ---------------------------------------------------------------------------------
+
+[[item]]
+id = "buildtools"
+name = "Visual Studio Build Tools 2022"
+kind = "hidden"
+
+[item.windows]
+winget = "Microsoft.VisualStudio.2022.BuildTools"
+install_args = "--quiet --wait --norestart --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
+home = 'C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools'
+display_name = "Visual Studio Build Tools 2022"

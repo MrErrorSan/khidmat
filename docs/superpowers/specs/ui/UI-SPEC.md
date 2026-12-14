@@ -115,7 +115,8 @@ icon button (accessible name `Refresh`).
 **Server login line** (above the list, secondary text): `Signed in as {user}` and an `Edit` link that opens the
 login dialog for the server (all databases without their own login use it).
 
-Rows are sorted by name, case-insensitive (2026-12-14).
+Rows are sorted by name, case-insensitive (2026-12-14); Redis rows by number, so `db2` comes before `db10`
+(2026-12-14, build: text order would put `db10` first).
 
 **PostgreSQL and MySQL rows:**
 

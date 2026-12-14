@@ -73,6 +73,67 @@ pub struct Item {
     pub windows: Option<OsItem>,
 }
 
+impl OsItem {
+    /// One of this table's paths (`client`, `logs`, `data`) made whole: see [`resolve_path`].
+    pub fn path(&self, p: &str) -> String {
+        resolve_path(self.home.as_deref(), p, &|name| std::env::var(name).ok())
+    }
+}
+
+/// A Windows-absolute path string: `C:\…`, `\\…` (UNC) or `%VAR%\…`; also `/…`. String logic only (D19).
+pub fn is_absolute(p: &str) -> bool {
+    let b = p.as_bytes();
+    (b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && (b[2] == b'\\' || b[2] == b'/'))
+        || p.starts_with('\\')
+        || p.starts_with('/')
+        || (p.starts_with('%') && p[1..].contains('%'))
+}
+
+/// `%NAME%` replaced by `env(NAME)`; an unknown or unclosed one is left as it is.
+pub fn expand_env(p: &str, env: &dyn Fn(&str) -> Option<String>) -> String {
+    let mut out = String::with_capacity(p.len());
+    let mut rest = p;
+    while let Some(start) = rest.find('%') {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + 1..];
+        match after.find('%') {
+            Some(end) if end > 0 => match env(&after[..end]) {
+                Some(v) => {
+                    out.push_str(&v);
+                    rest = &after[end + 1..];
+                }
+                None => {
+                    out.push_str(&rest[start..start + end + 2]);
+                    rest = &after[end + 1..];
+                }
+            },
+            _ => {
+                out.push('%');
+                rest = after;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// A catalog path: kept when absolute, else joined to `home`; `%NAME%` expanded in both. No `home` = `p` as is.
+pub fn resolve_path(home: Option<&str>, p: &str, env: &dyn Fn(&str) -> Option<String>) -> String {
+    let home = match home {
+        Some(h) if !h.is_empty() && !is_absolute(p) => h,
+        _ => return expand_env(p, env),
+    };
+    let home = expand_env(home, env);
+    let p = expand_env(p, env);
+    if home.ends_with('\\') || home.ends_with('/') {
+        format!("{home}{p}")
+    } else if home.contains('\\') || !home.contains('/') {
+        format!("{home}\\{p}")
+    } else {
+        format!("{home}/{p}")
+    }
+}
+
 impl Item {
     /// The table for the OS this runs on (`std::env::consts::OS`); `None` = not listed on this OS.
     pub fn os(&self) -> Option<&OsItem> {
@@ -101,6 +162,53 @@ impl Catalog {
 
     /// Every rule the plan names: ids unique, services complete, `requires` resolve.
     pub fn validate(&self) -> Result<(), String> {
+        let mut seen = std::collections::BTreeSet::new();
+        for item in &self.items {
+            if item.id.is_empty() {
+                return Err(format!("{}: empty id", item.name));
+            }
+            if !seen.insert(item.id.as_str()) {
+                return Err(format!("{}: id used twice", item.id));
+            }
+        }
+        for item in &self.items {
+            let id = &item.id;
+            let tables: Vec<&OsItem> = item.windows.iter().collect();
+            if tables.is_empty() && item.kind != Kind::Hidden {
+                return Err(format!("{id}: no OS table"));
+            }
+            if item.kind == Kind::Service {
+                if item.port == 0 {
+                    return Err(format!("{id}: service without a port"));
+                }
+                if item.engine == Engine::None {
+                    return Err(format!("{id}: service without an engine"));
+                }
+            }
+            for os in tables {
+                if os.winget.is_empty() {
+                    return Err(format!("{id}: no winget id"));
+                }
+                if os.display_name.as_deref().unwrap_or("").is_empty() && item.kind != Kind::Hidden {
+                    return Err(format!("{id}: no display_name"));
+                }
+                if item.kind == Kind::Service {
+                    if os.service.as_deref().unwrap_or("").is_empty() {
+                        return Err(format!("{id}: service without a service name"));
+                    }
+                    if os.client.as_deref().unwrap_or("").is_empty() {
+                        return Err(format!("{id}: service without a client"));
+                    }
+                }
+                for r in &os.requires {
+                    match self.get(r) {
+                        Some(dep) if dep.kind == Kind::Hidden => {}
+                        Some(_) => return Err(format!("{id}: requires {r}, which isn't hidden")),
+                        None => return Err(format!("{id}: requires {r}, which isn't in the catalog")),
+                    }
+                }
+            }
+        }
         Ok(())
     }
 
@@ -114,5 +222,173 @@ impl Catalog {
             .iter()
             .filter(|i| i.kind == kind && i.os().is_some())
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cat(text: &str) -> Catalog {
+        Catalog::parse(text).expect("parses")
+    }
+
+    const GOOD: &str = r#"
+[[item]]
+id = "pg"
+name = "PG"
+kind = "service"
+port = 5432
+engine = "postgres"
+[item.windows]
+winget = "PG.PG"
+service = "pg-svc"
+client = 'bin\psql.exe'
+display_name = "PG"
+requires = ["bt"]
+
+[[item]]
+id = "php"
+name = "PHP"
+kind = "tool"
+[item.windows]
+winget = "PHP.PHP"
+display_name = "PHP"
+
+[[item]]
+id = "bt"
+name = "Build Tools"
+kind = "hidden"
+[item.windows]
+winget = "MS.BT"
+"#;
+
+    #[test]
+    fn shipped_catalog_parses_and_validates_so_the_app_can_start() {
+        let c = Catalog::shipped();
+        c.validate().unwrap();
+        let ids: Vec<&str> = c.items.iter().map(|i| i.id.as_str()).collect();
+        assert_eq!(ids, ["postgresql", "mysql", "memurai", "php", "dbeaver", "buildtools"]);
+    }
+
+    #[test]
+    fn shipped_build_tools_is_hidden_so_it_is_never_listed() {
+        assert_eq!(Catalog::shipped().get("buildtools").unwrap().kind, Kind::Hidden);
+    }
+
+    #[test]
+    fn shipped_services_have_everything_a_row_and_install_need() {
+        let c = Catalog::shipped();
+        for i in c.items.iter().filter(|i| i.kind == Kind::Service) {
+            let w = i.windows.as_ref().expect("windows table");
+            assert!(i.port != 0 && i.engine != Engine::None, "{}", i.id);
+            assert!(!w.winget.is_empty(), "{}", i.id);
+            assert!(w.service.is_some() && w.client.is_some(), "{}", i.id);
+        }
+    }
+
+    #[test]
+    fn every_shipped_item_has_a_windows_table_so_v1_lists_it() {
+        for i in &Catalog::shipped().items {
+            assert!(i.windows.is_some(), "{}", i.id);
+        }
+    }
+
+    #[test]
+    fn a_well_formed_catalog_validates() {
+        cat(GOOD).validate().unwrap();
+    }
+
+    #[test]
+    fn duplicate_ids_are_refused_so_config_keys_stay_unique() {
+        let text = format!("{GOOD}\n[[item]]\nid = \"php\"\nname = \"x\"\nkind = \"tool\"\n[item.windows]\nwinget = \"x\"\ndisplay_name = \"x\"\n");
+        assert!(cat(&text).validate().unwrap_err().contains("twice"));
+    }
+
+    #[test]
+    fn a_service_missing_service_client_winget_or_display_name_is_refused() {
+        for field in [
+            "service = \"pg-svc\"",
+            "client = 'bin\\psql.exe'",
+            "winget = \"PG.PG\"",
+            "display_name = \"PG\"",
+        ] {
+            let text = GOOD.replacen(field, "", 1);
+            assert!(cat(&text).validate().is_err(), "without {field}");
+        }
+    }
+
+    #[test]
+    fn a_service_without_port_or_engine_is_refused() {
+        assert!(cat(&GOOD.replacen("port = 5432", "", 1)).validate().is_err());
+        assert!(cat(&GOOD.replacen("engine = \"postgres\"", "", 1)).validate().is_err());
+    }
+
+    #[test]
+    fn a_tool_without_winget_or_display_name_is_refused() {
+        assert!(cat(&GOOD.replacen("winget = \"PHP.PHP\"", "", 1)).validate().is_err());
+        assert!(cat(&GOOD.replacen("display_name = \"PHP\"", "", 1)).validate().is_err());
+    }
+
+    #[test]
+    fn requires_must_name_a_hidden_item_or_the_install_breaks() {
+        assert!(cat(&GOOD.replacen("[\"bt\"]", "[\"nope\"]", 1)).validate().is_err());
+        assert!(cat(&GOOD.replacen("[\"bt\"]", "[\"php\"]", 1)).validate().is_err());
+    }
+
+    #[test]
+    fn an_item_without_a_table_for_this_os_is_not_listed() {
+        let text = format!("{GOOD}\n[[item]]\nid = \"lin\"\nname = \"L\"\nkind = \"tool\"\n");
+        let c = cat(&text);
+        assert!(c.get("lin").unwrap().os().is_none());
+        assert!(c.listed(Kind::Tool).iter().all(|i| i.id != "lin"));
+        // The listed set is exactly the items with a table for this OS.
+        let on_windows = std::env::consts::OS == "windows";
+        assert_eq!(c.listed(Kind::Tool).len(), usize::from(on_windows));
+        assert_eq!(c.listed(Kind::Service).len(), usize::from(on_windows));
+        assert!(c.listed(Kind::Hidden).iter().all(|i| i.id == "bt"));
+    }
+
+    fn env(name: &str) -> Option<String> {
+        match name {
+            "ProgramData" => Some(r"C:\ProgramData".into()),
+            "LOCALAPPDATA" => Some(r"C:\Users\u\AppData\Local".into()),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn relative_paths_join_home_so_the_client_is_found() {
+        let home = Some(r"C:\Program Files\PostgreSQL\18");
+        assert_eq!(
+            resolve_path(home, r"bin\psql.exe", &env),
+            r"C:\Program Files\PostgreSQL\18\bin\psql.exe"
+        );
+        assert_eq!(resolve_path(Some(r"C:\x\"), "a", &env), r"C:\x\a");
+        assert_eq!(resolve_path(Some("/opt/pg"), "bin/psql", &env), "/opt/pg/bin/psql");
+        assert_eq!(resolve_path(None, "memurai-cli.exe", &env), "memurai-cli.exe");
+    }
+
+    #[test]
+    fn absolute_paths_are_kept_and_env_vars_expanded() {
+        let home = Some(r"C:\Program Files\MySQL\MySQL Server 8.4");
+        let data = r"C:\ProgramData\Khidmat\mysql\data";
+        assert_eq!(resolve_path(home, data, &env), data);
+        assert_eq!(resolve_path(home, r"\\srv\share\x", &env), r"\\srv\share\x");
+        assert_eq!(
+            resolve_path(home, r"%ProgramData%\Khidmat", &env),
+            r"C:\ProgramData\Khidmat"
+        );
+        assert_eq!(
+            resolve_path(Some(r"%LOCALAPPDATA%\Programs\X"), "x.exe", &env),
+            r"C:\Users\u\AppData\Local\Programs\X\x.exe"
+        );
+    }
+
+    #[test]
+    fn unknown_or_unclosed_env_vars_are_left_alone() {
+        assert_eq!(expand_env("%NOPE%\\a", &env), "%NOPE%\\a");
+        assert_eq!(expand_env("50%", &env), "50%");
+        assert_eq!(expand_env("a%%b", &env), "a%%b");
     }
 }

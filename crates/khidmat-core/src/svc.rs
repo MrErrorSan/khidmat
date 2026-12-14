@@ -14,8 +14,16 @@ pub enum SvcState {
 
 impl SvcState {
     /// From `SERVICE_STATUS.dwCurrentState`; an unknown number reads as Stopped.
-    pub fn from_scm(_n: u32) -> SvcState {
-        SvcState::Stopped
+    pub fn from_scm(n: u32) -> SvcState {
+        match n {
+            2 => SvcState::StartPending,
+            3 => SvcState::StopPending,
+            4 => SvcState::Running,
+            5 => SvcState::ContinuePending,
+            6 => SvcState::PausePending,
+            7 => SvcState::Paused,
+            _ => SvcState::Stopped,
+        }
     }
 }
 
@@ -27,6 +35,16 @@ pub enum Shown {
     Starting,
     Stopping,
     Error,
+}
+
+/// The row's word for an SCM state: pending states read as Starting… / Stopping…, Paused as Stopped.
+pub fn shown(state: SvcState) -> Shown {
+    match state {
+        SvcState::Running => Shown::Running,
+        SvcState::StartPending | SvcState::ContinuePending => Shown::Starting,
+        SvcState::StopPending | SvcState::PausePending => Shown::Stopping,
+        SvcState::Stopped | SvcState::Paused => Shown::Stopped,
+    }
 }
 
 /// What `platform::svc_query` returns for an installed service.
@@ -66,17 +84,123 @@ pub enum SvcError {
 
 impl SvcError {
     /// A Win32 error code → the error.
-    pub fn from_code(_code: i32) -> SvcError {
-        SvcError::Unsupported
+    pub fn from_code(code: i32) -> SvcError {
+        match code {
+            1060 => SvcError::NotInstalled,
+            5 => SvcError::AccessDenied,
+            // ERROR_SERVICE_REQUEST_TIMEOUT
+            1053 => SvcError::Timeout,
+            c => SvcError::Os(c),
+        }
     }
 
     /// UI-SPEC's error line for a row.
     pub fn line(&self) -> String {
-        String::new()
+        match self {
+            SvcError::PortTaken(p) => format!("Port {p} is in use by another program."),
+            SvcError::Timeout => "It didn't start in time.".into(),
+            SvcError::AccessDenied => "Khidmat can't control this service yet. Use Set up.".into(),
+            _ => "It stopped with an error.".into(),
+        }
     }
 }
 
 /// UI-SPEC Stop all: Running and Starting… rows, not Stopping…, Stopped or Error.
-pub fn stop_all_targets(_rows: &[(String, Shown)]) -> Vec<String> {
-    Vec::new()
+pub fn stop_all_targets(rows: &[(String, Shown)]) -> Vec<String> {
+    rows.iter()
+        .filter(|(_, s)| matches!(s, Shown::Running | Shown::Starting))
+        .map(|(id, _)| id.clone())
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_seven_scm_states_map_in_order_and_unknown_is_stopped() {
+        let want = [
+            SvcState::Stopped,
+            SvcState::StartPending,
+            SvcState::StopPending,
+            SvcState::Running,
+            SvcState::ContinuePending,
+            SvcState::PausePending,
+            SvcState::Paused,
+        ];
+        for (n, s) in (1..=7).zip(want) {
+            assert_eq!(SvcState::from_scm(n), s, "{n}");
+        }
+        assert_eq!(SvcState::from_scm(0), SvcState::Stopped);
+        assert_eq!(SvcState::from_scm(99), SvcState::Stopped);
+    }
+
+    #[test]
+    fn rows_show_pending_states_as_starting_or_stopping() {
+        assert_eq!(shown(SvcState::Running), Shown::Running);
+        assert_eq!(shown(SvcState::StartPending), Shown::Starting);
+        assert_eq!(shown(SvcState::ContinuePending), Shown::Starting);
+        assert_eq!(shown(SvcState::StopPending), Shown::Stopping);
+        assert_eq!(shown(SvcState::PausePending), Shown::Stopping);
+        assert_eq!(shown(SvcState::Paused), Shown::Stopped);
+        assert_eq!(shown(SvcState::Stopped), Shown::Stopped);
+    }
+
+    #[test]
+    fn win32_codes_map_to_errors() {
+        assert_eq!(SvcError::from_code(1060), SvcError::NotInstalled);
+        assert_eq!(SvcError::from_code(5), SvcError::AccessDenied);
+        assert_eq!(SvcError::from_code(1053), SvcError::Timeout);
+        assert_eq!(SvcError::from_code(1056), SvcError::Os(1056));
+    }
+
+    #[test]
+    fn error_lines_are_ui_spec_word_for_word() {
+        assert_eq!(
+            SvcError::PortTaken(5432).line(),
+            "Port 5432 is in use by another program."
+        );
+        assert_eq!(SvcError::Timeout.line(), "It didn't start in time.");
+        assert_eq!(
+            SvcError::AccessDenied.line(),
+            "Khidmat can't control this service yet. Use Set up."
+        );
+        for e in [SvcError::Os(1056), SvcError::NotInstalled, SvcError::Unsupported] {
+            assert_eq!(e.line(), "It stopped with an error.");
+        }
+        assert_eq!(
+            SvcError::from_code(5).line(),
+            "Khidmat can't control this service yet. Use Set up."
+        );
+    }
+
+    #[test]
+    fn stop_all_takes_running_and_starting_only_in_order() {
+        let rows: Vec<(String, Shown)> = [
+            ("a", Shown::Stopped),
+            ("b", Shown::Running),
+            ("c", Shown::Stopping),
+            ("d", Shown::Starting),
+            ("e", Shown::Error),
+            ("f", Shown::Running),
+        ]
+        .iter()
+        .map(|(i, s)| (i.to_string(), *s))
+        .collect();
+        assert_eq!(stop_all_targets(&rows), vec!["b", "d", "f"]);
+        assert!(stop_all_targets(&rows[..1]).is_empty());
+    }
+
+    #[test]
+    fn set_up_shows_unless_controllable_and_manual() {
+        let i = |c, m| SvcInfo {
+            state: SvcState::Stopped,
+            controllable: c,
+            manual: m,
+            pid: None,
+        };
+        assert!(!i(true, true).needs_setup());
+        assert!(i(false, true).needs_setup());
+        assert!(i(true, false).needs_setup());
+    }
 }

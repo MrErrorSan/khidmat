@@ -1,6 +1,4 @@
-// Everything Rust sees. SKELETON: the shell-ui task replaces this with the window, its views and the tray.
-export { View, ServiceRow, ToolRow, DbRow, AddRow, Settings, Dialog } from "types.slint";
-
-export component MainWindow inherits Window {
-    title: "Khidmat";
-}
+// Everything Rust sees: the window, the tray, and the data types and globals they share.
+export { MainWindow } from "main.slint";
+export { Tray } from "background.slint";
+export { View, ServiceRow, ToolRow, DbRow, AddRow, Settings, Dialog, MenuEntry, Home, DbPage, TrayItem, Labels } from "types.slint";

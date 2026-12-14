@@ -1,0 +1,736 @@
+// The one window (UI-SPEC "Windows and sizes"): Services (home), Databases, Add and Settings, the dialog, and the
+// tooltip layer. Rust writes every string (src/view.rs); this file only lays them out. Every action goes to Rust
+// as `action(id, arg)`.
+import { Palette, ScrollView } from "std-widgets.slint";
+import { Theme, Icons, Icon } from "theme.slint";
+import { View, ServiceRow, ToolRow, DbRow, AddRow, Settings, Dialog, Home, DbPage, Labels } from "types.slint";
+import { Win, CardFrame, RowDivider, SectionHeader, Link, Button, IconButton, Switch, Status, ThinBar, MoreButton, DialogOverlay, TooltipLayer } from "controls.slint";
+
+// A view's header: optional back button, title, secondary line, the right-side controls, and the reading bar.
+component Header inherits Rectangle {
+    in property <bool> back;
+    in property <string> back-label;
+    in property <string> title;
+    in property <string> sub;
+    in property <bool> reading;
+    callback go-back;
+    height: lay.preferred-height;
+    lay := HorizontalLayout {
+        padding-top: 8px;
+        padding-bottom: 14px;
+        padding-left: root.back ? 8px : 16px;
+        padding-right: 16px;
+        spacing: 8px;
+        if root.back: VerticalLayout {
+            alignment: center;
+            IconButton {
+                icon: Icons.chev-left;
+                label: root.back-label;
+                clicked => { root.go-back(); }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            min-width: 0px;
+            Text {
+                text: root.title;
+                font-size: 20px;
+                font-weight: 600;
+                color: Theme.text;
+                overflow: elide;
+                accessible-role: none;
+            }
+            if root.sub != "": Text {
+                text: root.sub;
+                font-size: 12px;
+                color: Theme.text-secondary;
+                overflow: elide;
+                accessible-live-region: polite;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            HorizontalLayout {
+                spacing: 8px;
+                @children
+            }
+        }
+    }
+    if root.reading: ThinBar {
+        x: 0px;
+        y: root.height - 3px;
+        width: root.width;
+    }
+}
+
+// The error line under a row, with its Details link.
+component ErrorLine inherits HorizontalLayout {
+    in property <string> text;
+    in property <string> details;
+    callback details-clicked;
+    padding-left: 32px;
+    padding-right: 8px;
+    padding-top: 6px;
+    spacing: 6px;
+    alignment: start;
+    Text {
+        text: root.text;
+        font-size: 12px;
+        color: Theme.error-fg;
+        wrap: word-wrap;
+        accessible-live-region: assertive;
+    }
+    VerticalLayout {
+        alignment: start;
+        Link {
+            text: root.details;
+            font-size: 12px;
+            ink: Theme.error-fg;
+            underline: Theme.error-fg;
+            clicked => { root.details-clicked(); }
+        }
+    }
+}
+
+component ServiceRowView inherits Rectangle {
+    in property <ServiceRow> item;
+    in property <Labels> labels;
+    callback act(string, string);
+    height: max(60px, lay.preferred-height);
+    background: ta.has-hover ? Theme.subtle-hover : transparent;
+    accessible-role: button;
+    accessible-label: root.item.name;
+    accessible-description: root.item.line;
+    accessible-action-default => { root.act("open-dbs", root.item.id); }
+    // Clicking the row (not the switch or ⋯) opens its Databases.
+    ta := TouchArea { clicked => { root.act("open-dbs", root.item.id); } }
+    lay := VerticalLayout {
+        padding-top: 10px;
+        padding-bottom: root.item.busy ? 16px : 10px;
+        padding-left: 16px;
+        padding-right: 8px;
+        alignment: center;
+        HorizontalLayout {
+            spacing: 12px;
+            min-height: 40px;
+            VerticalLayout {
+                alignment: center;
+                Icon { commands: Icons.named(root.item.icon); }
+            }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                min-width: 0px;
+                Text {
+                    text: root.item.name;
+                    font-size: 14px;
+                    color: Theme.text;
+                    overflow: elide;
+                    accessible-role: none;
+                }
+                Text {
+                    text: root.item.line;
+                    font-size: 12px;
+                    color: Theme.text-secondary;
+                    overflow: elide;
+                    accessible-role: none;
+                    accessible-live-region: polite;
+                }
+            }
+            if root.item.status != "": Status {
+                text: root.item.status;
+                tone: root.item.tone;
+            }
+            if root.item.setup: VerticalLayout {
+                alignment: center;
+                Button {
+                    text: root.labels.set-up;
+                    accent: true;
+                    small: true;
+                    clicked => { root.act("set-up", root.item.id); }
+                }
+            }
+            if !root.item.setup && !root.item.busy: VerticalLayout {
+                alignment: center;
+                Switch {
+                    on: root.item.on;
+                    enabled: root.item.switch-enabled;
+                    label: root.item.name;
+                    toggled => { root.act("toggle", root.item.id); }
+                }
+            }
+            if !root.item.busy: VerticalLayout {
+                alignment: center;
+                MoreButton {
+                    label: root.item.more-label;
+                    entries: root.item.menu;
+                    chosen(a, b) => { root.act(a, b); }
+                }
+            }
+        }
+        if root.item.error != "": ErrorLine {
+            text: root.item.error;
+            details: root.labels.details;
+            details-clicked => { root.act("details", root.item.id); }
+        }
+    }
+    if root.item.busy: ThinBar {
+        x: 16px;
+        y: root.height - 8px;
+        width: root.width - 32px;
+    }
+}
+
+component ToolRowView inherits Rectangle {
+    in property <ToolRow> item;
+    callback act(string, string);
+    height: max(60px, lay.preferred-height);
+    lay := HorizontalLayout {
+        padding-top: 10px;
+        padding-bottom: 10px;
+        padding-left: 16px;
+        padding-right: 8px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            Icon { commands: Icons.named(root.item.icon); }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            min-width: 0px;
+            Text {
+                text: root.item.name;
+                font-size: 14px;
+                color: Theme.text;
+                overflow: elide;
+            }
+            Text {
+                text: root.item.line;
+                font-size: 12px;
+                color: Theme.text-secondary;
+                overflow: elide;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            MoreButton {
+                label: root.item.more-label;
+                items: root.item.menu;
+                owner: root.item.id;
+                chosen(a, b) => { root.act(a, b); }
+            }
+        }
+    }
+}
+
+component DbRowView inherits Rectangle {
+    in property <DbRow> item;
+    callback act(string, string);
+    height: max(60px, lay.preferred-height);
+    lay := HorizontalLayout {
+        padding-top: 10px;
+        padding-bottom: 10px;
+        padding-left: 16px;
+        padding-right: 8px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            min-width: 0px;
+            Text {
+                text: root.item.name;
+                font-size: 14px;
+                color: Theme.text;
+                overflow: elide;
+            }
+            Text {
+                text: root.item.line;
+                font-size: 12px;
+                color: Theme.tone(root.item.line-tone);
+                wrap: word-wrap;
+                accessible-live-region: polite;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            MoreButton {
+                label: root.item.more-label;
+                entries: root.item.menu;
+                chosen(a, b) => { root.act(a, b); }
+            }
+        }
+    }
+}
+
+component AddRowView inherits Rectangle {
+    in property <AddRow> item;
+    in property <Labels> labels;
+    callback act(string, string);
+    property <bool> bar: root.item.busy && !root.item.done;
+    height: max(60px, lay.preferred-height);
+    lay := VerticalLayout {
+        padding-top: 10px;
+        padding-bottom: root.bar ? 16px : 10px;
+        padding-left: 16px;
+        padding-right: 8px;
+        HorizontalLayout {
+            spacing: 12px;
+            VerticalLayout {
+                alignment: center;
+                Icon { commands: Icons.named(root.item.icon); }
+            }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                min-width: 0px;
+                Text {
+                    text: root.item.name;
+                    font-size: 14px;
+                    color: Theme.text;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: root.item.text;
+                    font-size: 12px;
+                    color: Theme.text-secondary;
+                    wrap: word-wrap;
+                }
+                if root.item.step != "" && !root.item.done: Text {
+                    text: root.item.step;
+                    font-size: 12px;
+                    color: Theme.text;
+                    wrap: word-wrap;
+                    accessible-live-region: polite;
+                }
+                if root.item.done: HorizontalLayout {
+                    padding-top: 4px;
+                    spacing: 4px;
+                    alignment: start;
+                    Icon {
+                        commands: Icons.check;
+                        size: 16px;
+                        weight: 1.5;
+                        stroke: Theme.success-fg;
+                    }
+                    Text {
+                        text: root.item.step;
+                        font-size: 12px;
+                        color: Theme.success-fg;
+                        vertical-alignment: center;
+                        accessible-live-region: polite;
+                    }
+                }
+            }
+            if !root.item.busy && root.item.installed: VerticalLayout {
+                alignment: center;
+                padding-right: 8px;
+                Text {
+                    text: root.labels.installed;
+                    font-size: 14px;
+                    color: Theme.text-secondary;
+                }
+            }
+            if !root.item.busy && !root.item.installed: VerticalLayout {
+                alignment: center;
+                Button {
+                    text: root.labels.install;
+                    accent: true;
+                    small: true;
+                    enabled: root.item.enabled;
+                    tip: root.item.tooltip;
+                    clicked => { root.act("install", root.item.id); }
+                }
+            }
+        }
+        if root.item.error != "": ErrorLine {
+            text: root.item.error;
+            details: root.labels.details;
+            details-clicked => { root.act("details", root.item.id); }
+        }
+    }
+    if root.bar: ThinBar {
+        x: 16px;
+        y: root.height - 8px;
+        width: root.width - 32px;
+    }
+}
+
+// A Settings row: the label and its switch.
+component SettingRow inherits Rectangle {
+    in property <string> text;
+    in property <bool> on;
+    callback toggled(bool);
+    height: max(60px, lay.preferred-height);
+    lay := HorizontalLayout {
+        padding-top: 10px;
+        padding-bottom: 10px;
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 12px;
+        Text {
+            horizontal-stretch: 1;
+            text: root.text;
+            font-size: 14px;
+            color: Theme.text;
+            vertical-alignment: center;
+            wrap: word-wrap;
+            accessible-role: none;
+        }
+        VerticalLayout {
+            alignment: center;
+            Switch {
+                on: root.on;
+                label: root.text;
+                toggled(v) => { root.toggled(v); }
+            }
+        }
+    }
+}
+
+// A message card in Databases (stopped, empty, client missing, login failed, timed out).
+component MessageCard inherits CardFrame {
+    in property <string> text;
+    in property <string> detail;
+    in property <string> button;
+    in property <bool> accent;
+    callback clicked;
+    height: lay.preferred-height;
+    lay := VerticalLayout {
+        padding: 16px;
+        Text {
+            text: root.text;
+            font-size: 14px;
+            color: Theme.text;
+            wrap: word-wrap;
+        }
+        if root.detail != "": Text {
+            text: root.detail;
+            font-size: 12px;
+            color: Theme.text-secondary;
+            wrap: word-wrap;
+        }
+        if root.button != "": HorizontalLayout {
+            padding-top: 12px;
+            alignment: start;
+            Button {
+                text: root.button;
+                accent: root.accent;
+                clicked => { root.clicked(); }
+            }
+        }
+    }
+}
+
+export component MainWindow inherits Window {
+    in property <int> forced-scheme: 0;    // 0 = follow Windows, 1 = dark, 2 = light (developer flags)
+    in property <bool> windows-accent;     // Settings › Use the Windows accent colour (D18)
+    in property <View> view;
+    in property <Labels> labels;
+    in property <Home> home;
+    in property <[ServiceRow]> services;
+    in property <[ToolRow]> tools;
+    in property <DbPage> db;
+    in property <[DbRow]> dbs;
+    in property <[AddRow]> add-rows;
+    in property <Settings> settings;
+    in property <Dialog> dialog;
+    // The login dialog's fields: Rust fills them when it opens and reads them on Save.
+    in-out property <string> login-user;
+    in-out property <string> login-password;
+    callback action(string, string);
+
+    changed forced-scheme => { root.apply-scheme(); }
+    init => {
+        root.apply-scheme();
+        Theme.windows-accent = root.windows-accent;
+        Win.height = root.height;
+    }
+    changed windows-accent => { Theme.windows-accent = root.windows-accent; }
+    changed height => { Win.height = root.height; }
+
+    function apply-scheme() {
+        if root.forced-scheme == 1 { Palette.color-scheme = ColorScheme.dark; }
+        else if root.forced-scheme == 2 { Palette.color-scheme = ColorScheme.light; }
+    }
+
+    title: root.labels.window-title;
+    icon: @image-url("logo-32.png");
+    preferred-width: 440px;
+    preferred-height: 560px;
+    min-width: 400px;
+    min-height: 420px;
+    background: Theme.window-bg;
+    default-font-family: "Segoe UI Variable Text";
+    default-font-size: 14px;
+
+    keys := FocusScope {
+        init => { self.focus(); }
+        key-pressed(e) => {
+            if e.text == Key.Escape { root.action("escape", ""); return accept; }
+            reject
+        }
+
+        // ---- Services (home) ----
+        if root.view == View.services: VerticalLayout {
+            width: parent.width;
+            height: parent.height;
+            Header {
+                title: root.home.title;
+                sub: root.home.count;
+                Button {
+                    text: root.labels.stop-all;
+                    enabled: root.home.stop-all-enabled;
+                    clicked => { root.action("stop-all", ""); }
+                }
+                IconButton {
+                    icon: Icons.plus;
+                    label: root.labels.add;
+                    tip: root.labels.add;
+                    clicked => { root.action("nav", "add"); }
+                }
+                IconButton {
+                    icon: Icons.gear;
+                    label: root.labels.settings;
+                    clicked => { root.action("nav", "settings"); }
+                }
+            }
+            ScrollView {
+                VerticalLayout {
+                    alignment: start;
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    padding-bottom: 16px;
+                    SectionHeader {
+                        text: root.labels.services;
+                        top: 2px;
+                    }
+                    CardFrame {
+                        VerticalLayout {
+                            if root.home.empty: VerticalLayout {
+                                padding: 16px;
+                                spacing: 2px;
+                                Text {
+                                    text: root.labels.no-services;
+                                    font-size: 14px;
+                                    color: Theme.text;
+                                    wrap: word-wrap;
+                                }
+                                Text {
+                                    text: root.labels.no-services-text;
+                                    font-size: 12px;
+                                    color: Theme.text-secondary;
+                                    wrap: word-wrap;
+                                }
+                            }
+                            for s[i] in root.services: VerticalLayout {
+                                if i > 0: RowDivider { }
+                                ServiceRowView {
+                                    item: s;
+                                    labels: root.labels;
+                                    act(a, b) => { root.action(a, b); }
+                                }
+                            }
+                        }
+                    }
+                    if root.tools.length > 0: SectionHeader { text: root.labels.tools; }
+                    if root.tools.length > 0: CardFrame {
+                        VerticalLayout {
+                            for t[i] in root.tools: VerticalLayout {
+                                if i > 0: RowDivider { }
+                                ToolRowView {
+                                    item: t;
+                                    act(a, b) => { root.action(a, b); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ---- Databases ----
+        if root.view == View.databases: VerticalLayout {
+            width: parent.width;
+            height: parent.height;
+            Header {
+                back: true;
+                back-label: root.labels.back;
+                title: root.db.title;
+                sub: root.db.sub;
+                reading: root.db.reading;
+                go-back => { root.action("back", ""); }
+                IconButton {
+                    icon: Icons.refresh;
+                    label: root.labels.refresh;
+                    clicked => { root.action("refresh", root.db.service); }
+                }
+            }
+            ScrollView {
+                VerticalLayout {
+                    alignment: start;
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    padding-bottom: 16px;
+                    if root.db.login-line != "": HorizontalLayout {
+                        padding-top: 2px;
+                        padding-bottom: 8px;
+                        spacing: 8px;
+                        alignment: start;
+                        Text {
+                            text: root.db.login-line;
+                            font-size: 12px;
+                            color: Theme.text-secondary;
+                            vertical-alignment: center;
+                        }
+                        Link {
+                            text: root.labels.edit;
+                            font-size: 12px;
+                            clicked => { root.action("edit-server-login", root.db.service); }
+                        }
+                    }
+                    if root.db.state == 0 && root.dbs.length > 0: CardFrame {
+                        VerticalLayout {
+                            for d[i] in root.dbs: VerticalLayout {
+                                if i > 0: RowDivider { }
+                                DbRowView {
+                                    item: d;
+                                    act(a, b) => { root.action(a, b); }
+                                }
+                            }
+                        }
+                    }
+                    if root.db.state == 0 && root.dbs.length == 0 && !root.db.reading: MessageCard {
+                        text: root.labels.no-databases;
+                        detail: root.labels.no-databases-text;
+                    }
+                    if root.db.state != 0: MessageCard {
+                        text: root.db.message;
+                        button: root.db.button;
+                        accent: root.db.button-accent;
+                        clicked => { root.action(root.db.button-action, root.db.service); }
+                    }
+                }
+            }
+        }
+
+        // ---- Add ----
+        if root.view == View.add: VerticalLayout {
+            width: parent.width;
+            height: parent.height;
+            Header {
+                back: true;
+                back-label: root.labels.back;
+                title: root.labels.add-title;
+                go-back => { root.action("back", ""); }
+            }
+            ScrollView {
+                VerticalLayout {
+                    alignment: start;
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    padding-bottom: 16px;
+                    CardFrame {
+                        VerticalLayout {
+                            for r[i] in root.add-rows: VerticalLayout {
+                                if i > 0: RowDivider { }
+                                AddRowView {
+                                    item: r;
+                                    labels: root.labels;
+                                    act(a, b) => { root.action(a, b); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ---- Settings ----
+        if root.view == View.settings: VerticalLayout {
+            width: parent.width;
+            height: parent.height;
+            Header {
+                back: true;
+                back-label: root.labels.back;
+                title: root.labels.settings-title;
+                go-back => { root.action("back", ""); }
+            }
+            ScrollView {
+                VerticalLayout {
+                    alignment: start;
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    padding-bottom: 16px;
+                    padding-top: 2px;
+                    CardFrame {
+                        VerticalLayout {
+                            SettingRow {
+                                text: root.labels.stop-on-quit;
+                                on: root.settings.stop-on-quit;
+                                toggled(v) => { root.action("stop-on-quit", v ? "1" : "0"); }
+                            }
+                            RowDivider { }
+                            SettingRow {
+                                text: root.labels.start-with-windows;
+                                on: root.settings.start-with-windows;
+                                toggled(v) => { root.action("start-with-windows", v ? "1" : "0"); }
+                            }
+                            RowDivider { }
+                            SettingRow {
+                                text: root.labels.windows-accent;
+                                on: root.settings.windows-accent;
+                                toggled(v) => { root.action("windows-accent", v ? "1" : "0"); }
+                            }
+                        }
+                    }
+                    SectionHeader { text: root.labels.about; }
+                    CardFrame {
+                        VerticalLayout {
+                            Rectangle {
+                                height: 60px;
+                                Text {
+                                    x: 16px;
+                                    text: root.labels.version;
+                                    font-size: 14px;
+                                    color: Theme.text;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            RowDivider { }
+                            HorizontalLayout {
+                                padding-left: 16px;
+                                padding-right: 16px;
+                                padding-top: 20px;
+                                padding-bottom: 20px;
+                                spacing: 20px;
+                                alignment: start;
+                                Link {
+                                    text: root.labels.open-log-folder;
+                                    clicked => { root.action("open-log-folder", ""); }
+                                }
+                                Link {
+                                    text: root.labels.source;
+                                    clicked => { root.action("source", ""); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if root.dialog.shown: DialogOverlay {
+        data: root.dialog;
+        labels: root.labels;
+        user <=> root.login-user;
+        password <=> root.login-password;
+        ok => { root.action("dialog-ok", root.dialog.action); }
+        cancel => { root.action("dialog-cancel", root.dialog.action); }
+        clear => { root.action("dialog-clear", root.dialog.action); }
+    }
+
+    TooltipLayer { }
+}

@@ -1,0 +1,49 @@
+// The tray icon and its menu (UI-SPEC "Tray"). Slint's built-in tray (feature `system-tray`): left click opens the
+// window, right click shows the menu. Rust writes every word (src/view.rs) and the badge (src/tray.rs).
+import { TrayItem } from "types.slint";
+
+export component Tray inherits SystemTrayIcon {
+    // Rust adds the state badge and sets `image` (src/tray.rs).
+    out property <image> logo: @image-url("logo-32.png");
+    in property <image> image: root.logo;
+    in property <string> tip: "Khidmat";
+    // One item per set-up service: `Start {name}` / `Stop {name}`, or `{name} (starting…)` disabled (spec Q4: a
+    // `for` over a model works in 1.18.1's tray Menu).
+    in property <[TrayItem]> items;
+    in property <string> stop-all-text;
+    in property <bool> stop-all-enabled;
+    in property <string> open-text;
+    in property <string> quit-text;
+    callback open();
+    callback toggle(string);
+    callback stop-all();
+    callback quit();
+
+    icon: root.image;
+    tooltip: root.tip;
+    title: "Khidmat";
+    clicked => { root.open(); }
+
+    Menu {
+        for it in root.items: MenuItem {
+            title: it.text;
+            enabled: it.enabled;
+            activated => { root.toggle(it.id); }
+        }
+        if root.items.length > 0: MenuSeparator { }
+        MenuItem {
+            title: root.stop-all-text;
+            enabled: root.stop-all-enabled;
+            activated => { root.stop-all(); }
+        }
+        MenuItem {
+            title: root.open-text;
+            activated => { root.open(); }
+        }
+        MenuSeparator { }
+        MenuItem {
+            title: root.quit-text;
+            activated => { root.quit(); }
+        }
+    }
+}

@@ -1,0 +1,94 @@
+// Fluent tokens (neutral, no Mica; Raasta's) and the 20-unit outline icons of the approved mock.
+// The accent (D18): brand plum by default; Slint's Palette accent (the Windows accent) only when Settings ›
+// `Use the Windows accent colour` is on. Every control takes the accent from Theme, never from Palette.
+import { Palette } from "std-widgets.slint";
+
+export global Theme {
+    out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
+    // Set by Rust from Settings (D18).
+    in property <bool> windows-accent: false;
+
+    out property <color> window-bg: dark ? #202020 : #f3f3f3;
+    out property <color> layer-bg: dark ? #282828 : #f9f9f9;
+    out property <color> card-bg: dark ? #2d2d2d : #fdfdfd;
+    out property <color> card-bg-secondary: dark ? #282828 : #f6f6f6;
+    out property <color> card-stroke: dark ? #1c1c1c : #e5e5e5;
+    out property <color> divider: dark ? #ffffff15 : #00000012;
+    out property <color> control-stroke: dark ? #ffffff1f : #0000001f;
+    out property <color> menu-bg: dark ? #2c2c2c : #f9f9f9;
+    out property <color> frame-stroke: dark ? #ffffff26 : #00000024;
+
+    out property <color> text: dark ? #ffffff : #1b1b1b;
+    out property <color> text-secondary: dark ? #c5c5c5 : #616161;
+    out property <color> text-disabled: dark ? #ffffff5d : #0000005c;
+
+    out property <color> subtle-hover: dark ? #ffffff0f : #0000000a;
+    out property <color> subtle-pressed: dark ? #ffffff17 : #00000012;
+
+    // D18: plum (#7d3c8f / white in light, #d2a4e2 / black in dark), or the Windows accent.
+    out property <brush> accent: root.windows-accent ? Palette.accent-background : root.dark ? #d2a4e2 : #7d3c8f;
+    out property <brush> on-accent: root.windows-accent ? Palette.accent-foreground : root.dark ? #000000 : #ffffff;
+
+    out property <color> error-fg: dark ? #ff99a4 : #c42b1c;
+    out property <color> success-fg: dark ? #6ccb5f : #0f7b0f;
+
+    out property <color> focus-outer: dark ? #ffffff : #000000e6;
+    out property <color> focus-inner: dark ? #000000b3 : #ffffff;
+
+    out property <length> radius: 6px;
+
+    // Status tones (types.slint): 0 neutral, 1 ok, 2 busy (accent), 3 error.
+    public pure function tone(t: int) -> brush {
+        t == 1 ? root.success-fg : t == 2 ? root.accent : t == 3 ? root.error-fg : root.text-secondary
+    }
+}
+
+// The mock's icons (khidmat-ui.html), 20-unit outlines.
+export global Icons {
+    out property <string> database: "M4.5 5.5a5.5 2.5 0 1 0 11 0a5.5 2.5 0 1 0 -11 0M4.5 5.5v9c0 1.4 2.5 2.5 5.5 2.5s5.5-1.1 5.5-2.5v-9M4.5 10c0 1.4 2.5 2.5 5.5 2.5s5.5-1.1 5.5-2.5";
+    out property <string> bolt: "M11.2 2.5L4.8 11h5l-1 6.5l6.4 -8.5h-5z";
+    out property <string> code: "M7 6l-4 4l4 4M13 6l4 4l-4 4M11 4.5l-2 11";
+    out property <string> table: "M4.5 4h11a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1 -1.5 1.5h-11a1.5 1.5 0 0 1 -1.5 -1.5v-9a1.5 1.5 0 0 1 1.5 -1.5zM3 8h14M3 12h14M8 8v8";
+    out property <string> plus: "M10 4.5v11M4.5 10h11";
+    out property <string> gear: "M7.6 10a2.4 2.4 0 1 0 4.8 0a2.4 2.4 0 1 0 -4.8 0M8.6 2.8h2.8l.4 2l1.5 .9l1.9 -.7l1.4 2.4l-1.5 1.3v1.8l1.5 1.3l-1.4 2.4l-1.9 -.7l-1.5 .9l-.4 2H8.6l-.4 -2l-1.5 -.9l-1.9 .7l-1.4 -2.4l1.5 -1.3V9.1L3.4 7.8l1.4 -2.4l1.9 .7l1.5 -.9z";
+    out property <string> chev-left: "M12 5l-5 5l5 5";
+    out property <string> refresh: "M15.5 10a5.5 5.5 0 1 1 -1.7 -4M15.5 3.5V7H12";
+    out property <string> eye: "M2.5 10S5.3 5 10 5s7.5 5 7.5 5s-2.8 5 -7.5 5s-7.5 -5 -7.5 -5zM7.8 10a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0";
+    out property <string> eye-off: "M2.5 10S5.3 5 10 5s7.5 5 7.5 5s-2.8 5 -7.5 5s-7.5 -5 -7.5 -5zM7.8 10a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0M4 3.5l12 13";
+    out property <string> check: "M5 10.5l3.2 3.2L15 6.8";
+    // The ⋯ dots are filled circles (more-dots), drawn by MoreIcon.
+    out property <string> more: "M4.4 10a.6 .6 0 1 0 1.2 0a.6 .6 0 1 0 -1.2 0M9.4 10a.6 .6 0 1 0 1.2 0a.6 .6 0 1 0 -1.2 0M14.4 10a.6 .6 0 1 0 1.2 0a.6 .6 0 1 0 -1.2 0";
+
+    // A service or tool icon by name (types.slint `icon`).
+    public pure function named(name: string) -> string {
+        name == "database" ? root.database : name == "bolt" ? root.bolt : name == "code" ? root.code
+            : name == "table" ? root.table : name == "plus" ? root.plus : name == "gear" ? root.gear
+            : name == "chev-left" ? root.chev-left : name == "refresh" ? root.refresh : name == "more" ? root.more
+            : name == "eye" ? root.eye : name == "eye-off" ? root.eye-off : name == "check" ? root.check : ""
+    }
+}
+
+// A 20-unit outline icon drawn at `size`; the stroke scales with it, as in the mock's SVGs.
+export component Icon inherits Path {
+    in property <length> size: 20px;
+    in property <float> weight: 1.25;
+    width: root.size;
+    height: root.size;
+    viewbox-x: 0;
+    viewbox-y: 0;
+    viewbox-width: 20;
+    viewbox-height: 20;
+    fill: transparent;
+    stroke: Theme.text;
+    stroke-width: root.weight * root.size / 20px * 1px;
+    stroke-line-cap: round;
+    stroke-line-join: round;
+    accessible-role: none;
+}
+
+// The Khidmat logo (brand plum, logo only; never the accent).
+export component Logo inherits Image {
+    source: @image-url("logo-64.png");
+    image-rendering: smooth;
+    accessible-role: none;
+}

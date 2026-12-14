@@ -4,6 +4,11 @@
 
 export enum View { services, databases, add, settings }
 
+// Added by shell-ui (defined first: the rows below use it).
+// One `⋯` menu item. `separator` draws a line instead. Choosing it sends (action, arg). A disabled item shows `tip`
+// on hover (`Install DBeaver from Add`).
+export struct MenuEntry { text: string, action: string, arg: string, enabled: bool, tip: string, separator: bool }
+
 // One Services row. tone: 0 neutral, 1 ok, 2 busy (accent, pulsing dot), 3 error.
 // `setup`: shows the accent `Set up` button instead of the switch. `busy`: the helper runs for it (bar, no switch,
 // no ⋯). `error`: the error line under the row (empty = none). `dbeaver`: DBeaver installed (Open in DBeaver enabled).
@@ -21,13 +26,25 @@ export struct ServiceRow {
     error: string,
     dbeaver: bool,
     has-dbeaver-item: bool, // false for Redis: no Open in DBeaver at all (UI-SPEC, Redis rows)
+    // Added by shell-ui: the `⋯` menu as Rust words it, and its accessible name (`More for {name}`).
+    menu: [MenuEntry],
+    more-label: string,
 }
 
 // One Tools row; `menu` items in order, "" = separator. Each item sends ("tool-menu", "<id>:<index>").
-export struct ToolRow { id: string, name: string, icon: string, line: string, menu: [string] }
+export struct ToolRow { id: string, name: string, icon: string, line: string, menu: [string], more-label: string }
 
 // One database row. line-tone: 0 secondary, 3 error (Login failed).
-export struct DbRow { name: string, line: string, line-tone: int, own-login: bool, dbeaver: bool }
+export struct DbRow {
+    name: string,
+    line: string,
+    line-tone: int,
+    own-login: bool,
+    dbeaver: bool,
+    // Added by shell-ui: the `⋯` menu and its accessible name (`More for {database}`).
+    menu: [MenuEntry],
+    more-label: string,
+}
 
 export struct AddRow {
     id: string,
@@ -39,6 +56,9 @@ export struct AddRow {
     step: string,
     error: string,
     tooltip: string,   // `One install at a time` while another installs
+    // Added by shell-ui.
+    icon: string,
+    done: bool,        // `step` is `Done` (success colour with a check)
 }
 
 export struct Settings { stop-on-quit: bool, start-with-windows: bool, windows-accent: bool }
@@ -55,4 +75,68 @@ export struct Dialog {
     password: string,
     error: string,
     clear: bool,
+}
+
+// ---- Added by shell-ui (page-level structs; Rust fills every string) ----
+
+
+// Services (home) header and empty state.
+export struct Home {
+    title: string,           // Khidmat
+    count: string,           // Nothing running · 1 running · {n} running
+    stop-all-enabled: bool,
+    empty: bool,             // no service installed
+}
+
+// The Databases view. state: 0 list (empty list = the Empty state), 1 server stopped, 2 client missing,
+// 3 server login failed, 4 timed out.
+export struct DbPage {
+    service: string,         // the service id
+    title: string,
+    sub: string,             // Databases · 127.0.0.1:{port}
+    login-line: string,      // Signed in as {user}; "" = no line (Redis, and the states that hide it)
+    reading: bool,
+    state: int,
+    message: string,         // the state's first line
+    button: string,          // the state's button; "" = none
+    button-accent: bool,
+    button-action: string,
+}
+
+// The tray menu: one item per set-up service.
+export struct TrayItem { id: string, text: string, enabled: bool }
+
+// The fixed words of the window, from Rust (view.rs, UI-SPEC word for word).
+export struct Labels {
+    window-title: string,
+    back: string,
+    stop-all: string,
+    add: string,
+    settings: string,
+    refresh: string,
+    services: string,
+    tools: string,
+    no-services: string,
+    no-services-text: string,
+    details: string,
+    set-up: string,
+    edit: string,
+    install: string,
+    installed: string,
+    add-title: string,
+    settings-title: string,
+    stop-on-quit: string,
+    start-with-windows: string,
+    windows-accent: string,
+    about: string,
+    version: string,
+    open-log-folder: string,
+    source: string,
+    cancel: string,
+    user: string,
+    password: string,
+    show-password: string,
+    use-server-login: string,
+    no-databases: string,
+    no-databases-text: string,
 }
