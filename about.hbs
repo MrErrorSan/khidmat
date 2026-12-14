@@ -1,0 +1,22 @@
+THIRD-PARTY NOTICES FOR KHIDMAT
+
+Khidmat is licensed under the GNU GPL, version 3 or later (LICENSE.txt). It is built with Slint under the GNU GPL
+version 3. It contains the code of the Rust crates below, each under the licence shown. Its other sources are listed
+in ATTRIBUTION.txt.
+
+Licences used:
+{{#each overview}}
+  {{name}} ({{id}}): {{count}} crates
+{{/each}}
+{{#each licenses}}
+
+================================================================================
+{{name}} ({{id}})
+
+Used by:
+{{#each used_by}}
+  {{crate.name}} {{crate.version}}{{#if crate.repository}} ({{crate.repository}}){{/if}}
+{{/each}}
+
+{{{text}}}
+{{/each}}
