@@ -1,0 +1,66 @@
+# Builds the Windows setup (A1, A14).
+# - Run by hand (Actions → Release → Run workflow): builds it and keeps it as a workflow artifact, a dry run.
+# - Push a tag vX.Y.Z matching the version in Cargo.toml: also creates a draft pre-release with the setup and
+#   SHA256SUMS.txt, with docs/releases/<version>.md as its text. Review it, then publish it.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Generates THIRD-PARTY-NOTICES.txt (about.toml, about.hbs).
+  CARGO_ABOUT_VERSION: "0.9.3"
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      # The toolchain pinned in rust-toolchain.toml.
+      - run: rustup toolchain install
+      - name: Install cargo-about
+        run: cargo install cargo-about --version ${{ env.CARGO_ABOUT_VERSION }} --locked --features cli
+      - name: Install Inno Setup
+        run: choco install innosetup --yes --no-progress
+      - name: Build setup
+        shell: pwsh
+        run: ./scripts/make-windows-setup.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: build/Khidmat-Setup-*.exe
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the tag matches Cargo.toml
+        run: |
+          version=$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version *= *"\(.*\)"/\1/p' Cargo.toml)
+          [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "::error::Tag $GITHUB_REF_NAME doesn't match Cargo.toml version $version"; exit 1; }
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        working-directory: dist
+        run: sha256sum Khidmat-Setup-*.exe > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes=(--notes "Built by GitHub Actions from $GITHUB_SHA.")
+          [ -f "docs/releases/$VERSION.md" ] && notes=(--notes-file "docs/releases/$VERSION.md")
+          gh release create "$GITHUB_REF_NAME" dist/Khidmat-Setup-*.exe dist/SHA256SUMS.txt --draft --prerelease --verify-tag \
+            --title "Khidmat $VERSION (test release)" "${notes[@]}"
