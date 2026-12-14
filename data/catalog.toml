@@ -1,0 +1,27 @@
+# Khidmat's catalog (D7): every service and tool it can install. Embedded into khidmat-core.
+# OS-neutral fields on the item; OS-specific ones in [item.windows] (D19; v0.2 adds [item.linux]).
+# SKELETON: one item so the contract parses; the catalog-data task fills in all six.
+
+[[item]]
+id = "postgresql"
+name = "PostgreSQL 18"
+kind = "service"
+port = 5432
+engine = "postgres"
+user = "postgres"
+password = "postgres"
+database = "postgres"
+init = ["pgvector"]
+pgvector_tag = "v1.0.0"
+dbeaver_driver = "postgresql"
+description = "With pgvector. Port 5432."
+
+[item.windows]
+winget = "PostgreSQL.PostgreSQL.18"
+service = "postgresql-x64-18"
+home = 'C:\Program Files\PostgreSQL\18'
+client = 'bin\psql.exe'
+logs = 'data\log'
+data = 'data'
+requires = ["buildtools"]
+display_name = "PostgreSQL 18"

@@ -1,0 +1,33 @@
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+
+# The one version: exe properties, installer name, About, and the release tag must match it.
+[workspace.package]
+version = "0.0.1"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+
+[workspace.dependencies]
+slint = { version = "=1.18.1", default-features = false, features = [
+    "std",
+    "compat-1-2",
+    "backend-winit",
+    "renderer-software",
+    "accessibility",
+    "unstable-winit-030",
+    "system-tray",
+] }
+slint-build = "=1.18.1"
+serde = { version = "1", features = ["derive"] }
+toml = "0.9"
+khidmat-core = { path = "crates/khidmat-core" }
+
+# Size first (D13: exe ≤ 12 MB), Raasta's profile.
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

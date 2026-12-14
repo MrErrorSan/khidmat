@@ -31,8 +31,9 @@ with login and last update. It runs as the user; one elevated helper mode does i
 - **When the build has to differ from the spec:** edit the spec line first (with the date and the reason), then the
   code.
 - **Documents and reports:** Markdown under `docs/`.
-- **The owner's machine:** PostgreSQL 18, MySQL 8.4 and Memurai are installed for real. Don't uninstall them while
-  testing; use PHP 8.4 for install/uninstall cycles (plan, Verification 4).
+- **The owner's machine:** PostgreSQL 18, MySQL 8.4 and Memurai are the owner's real services (2026-12-14: the
+  build found only MySQL's binaries; Khidmat installs the rest in verification). Once installed, don't uninstall
+  them while testing; use PHP 8.4 for install/uninstall cycles (plan, Verification 4).
 
 ## Verify
 

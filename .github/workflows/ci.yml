@@ -1,0 +1,60 @@
+# Format, test, lint and a size-checked release build on every push and pull request (A14), and the Linux job that
+# keeps v1 Linux-ready (A19, D19): core's tests and the app's build on Ubuntu.
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      # The toolchain, clippy and rustfmt pinned in rust-toolchain.toml.
+      - run: rustup toolchain install
+      # Reuses compiled dependencies between runs; the release workflow stays uncached, so releases build clean.
+      - uses: Swatinem/rust-cache@v2
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Test
+        run: cargo test --workspace --locked
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Release build
+        run: cargo build --release --locked
+      - name: Exe size (D13, at most 12 MB)
+        shell: pwsh
+        run: |
+          $size = (Get-Item target/release/khidmat.exe).Length
+          "khidmat.exe: {0:N1} MB" -f ($size / 1MB)
+          if ($size -gt 12MB) { throw "khidmat.exe is over 12 MB" }
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      # thinkvision-control's Linux build packages (no libudev: Khidmat has no hardware access).
+      - name: System packages
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends pkg-config libfontconfig1-dev libxkbcommon-dev
+      - name: Format (core)
+        run: cargo fmt -p khidmat-core --check
+      - name: Test (core)
+        run: cargo test -p khidmat-core --locked
+      - name: Clippy (core)
+        run: cargo clippy -p khidmat-core --all-targets --locked -- -D warnings
+      - name: Build (app, platform stubs)
+        run: cargo build -p khidmat-app --locked
+      # D19: no Windows code outside the app's platform/ folder.
+      - name: OS code only in platform/
+        run: |
+          if grep -rnE 'cfg\((not\()?(windows|target_os)|windows_sys' crates --include=*.rs | grep -v 'crates/khidmat-app/src/platform/' | grep -v 'cfg_attr(not(debug_assertions), windows_subsystem'; then
+            echo "OS-specific code outside crates/khidmat-app/src/platform/"; exit 1
+          fi

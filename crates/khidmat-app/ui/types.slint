@@ -1,0 +1,58 @@
+// The data contract between Rust (src/view.rs) and the window. Rust writes every string (UI-SPEC, word for word);
+// the UI lays them out. Actions go to Rust as `action(id, arg)`, e.g. ("toggle", "postgresql"), ("db-copy", "dipgos_dev").
+// Pinned in the plan ("UI model"); the shell-ui task may add fields and page-level structs, never rename these.
+
+export enum View { services, databases, add, settings }
+
+// One Services row. tone: 0 neutral, 1 ok, 2 busy (accent, pulsing dot), 3 error.
+// `setup`: shows the accent `Set up` button instead of the switch. `busy`: the helper runs for it (bar, no switch,
+// no ⋯). `error`: the error line under the row (empty = none). `dbeaver`: DBeaver installed (Open in DBeaver enabled).
+export struct ServiceRow {
+    id: string,
+    name: string,
+    icon: string,      // "database" | "bolt"
+    line: string,
+    status: string,
+    tone: int,
+    on: bool,
+    switch-enabled: bool,
+    setup: bool,
+    busy: bool,
+    error: string,
+    dbeaver: bool,
+    has-dbeaver-item: bool, // false for Redis: no Open in DBeaver at all (UI-SPEC, Redis rows)
+}
+
+// One Tools row; `menu` items in order, "" = separator. Each item sends ("tool-menu", "<id>:<index>").
+export struct ToolRow { id: string, name: string, icon: string, line: string, menu: [string] }
+
+// One database row. line-tone: 0 secondary, 3 error (Login failed).
+export struct DbRow { name: string, line: string, line-tone: int, own-login: bool, dbeaver: bool }
+
+export struct AddRow {
+    id: string,
+    name: string,
+    text: string,
+    installed: bool,
+    enabled: bool,
+    busy: bool,
+    step: string,
+    error: string,
+    tooltip: string,   // `One install at a time` while another installs
+}
+
+export struct Settings { stop-on-quit: bool, start-with-windows: bool, windows-accent: bool }
+
+// The one dialog style. `login`: shows the User / Password fields; `clear`: shows `Use server login` (left).
+export struct Dialog {
+    shown: bool,
+    title: string,
+    text: string,
+    primary: string,
+    action: string,
+    login: bool,
+    user: string,
+    password: string,
+    error: string,
+    clear: bool,
+}
