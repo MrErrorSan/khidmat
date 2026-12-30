@@ -1,0 +1,3 @@
+# Its own, so the crate stays the same file in every repository it is copied to.
+max_width = 120
+use_small_heuristics = "Max"

@@ -75,6 +75,11 @@ const PHP_EXTENSIONS: [&str; 15] = [
 /// Runs the job and returns the process exit code: 0 after `step\tdone`, 1 after an `error` line (or when the job
 /// or its progress file can't be opened, since then there is nowhere to write).
 pub fn run(job_path: &Path) -> i32 {
+    platform::elevate::hold_job();
+    // The administrator prompt can stay open longer than Khidmat, until after an update began.
+    if platform::elevate::setup_runs() {
+        return 1;
+    }
     let Ok(job) = Job::load(job_path) else {
         return 1;
     };

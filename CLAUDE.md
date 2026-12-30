@@ -14,6 +14,8 @@ with login and last update. It runs as the user; one elevated helper mode does i
 4. Raasta's code is the reference for the shell: `../raasta/crates/raasta-app` (read the files the plan's
    "Sources to copy from" table names; don't copy zapret code).
 
+**Open bugs** are in [docs/bugs](docs/bugs/). Check them before you change the area they name.
+
 ## Rules
 
 - **Branches:**

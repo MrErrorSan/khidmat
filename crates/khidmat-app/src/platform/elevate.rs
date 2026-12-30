@@ -8,6 +8,22 @@ pub fn run(job: &Path) -> Result<i32, ElevateError> {
     imp::run(job)
 }
 
+/// The helper holds this until it ends: it can outlive the app that started it, and an update must not replace the exe
+/// under it.
+pub fn hold_job() {
+    imp::hold_job();
+}
+
+/// A helper runs, started by this copy of the app or an earlier one.
+pub fn job_runs() -> bool {
+    imp::job_runs()
+}
+
+/// The setup is replacing this program.
+pub fn setup_runs() -> bool {
+    imp::setup_runs()
+}
+
 /// The helper's command line after the exe.
 fn params(job: &Path) -> String {
     format!("--elevated \"{}\"", job.display())
@@ -19,11 +35,26 @@ mod imp {
     use crate::platform::wide;
     use std::path::Path;
     use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_CANCELLED};
-    use windows_sys::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject, INFINITE};
+    use windows_sys::Win32::System::Threading::{CreateMutexW, GetExitCodeProcess, WaitForSingleObject, INFINITE};
     use windows_sys::Win32::UI::Shell::{
         ShellExecuteExW, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::SW_HIDE;
+
+    const JOB: &str = "Khidmat.Helper";
+
+    pub fn hold_job() {
+        // SAFETY: NUL-terminated name, default security. The handle is left open on purpose.
+        unsafe { CreateMutexW(std::ptr::null(), 0, wide(JOB).as_ptr()) };
+    }
+
+    pub fn job_runs() -> bool {
+        updater::mutex_exists(JOB)
+    }
+
+    pub fn setup_runs() -> bool {
+        updater::mutex_exists("Khidmat.Setup")
+    }
 
     pub fn run(job: &Path) -> Result<i32, ElevateError> {
         let exe = std::env::current_exe().map_err(|e| ElevateError::Os(e.raw_os_error().unwrap_or(0)))?;
@@ -71,6 +102,16 @@ mod imp {
     pub fn run(_: &Path) -> Result<i32, ElevateError> {
         Err(ElevateError::Unsupported)
     }
+
+    pub fn hold_job() {}
+
+    pub fn job_runs() -> bool {
+        false
+    }
+
+    pub fn setup_runs() -> bool {
+        false
+    }
 }
 
 #[cfg(test)]
@@ -79,5 +120,12 @@ mod tests {
     fn job_path_is_quoted() {
         let p = std::path::Path::new(r"C:\Users\A B\jobs\1.toml");
         assert_eq!(super::params(p), r#"--elevated "C:\Users\A B\jobs\1.toml""#);
+    }
+
+    /// If this breaks, an update replaces the exe while a helper is still installing something (U13).
+    #[test]
+    fn a_helper_is_seen_while_it_runs() {
+        super::hold_job();
+        assert_eq!(super::job_runs(), cfg!(windows));
     }
 }

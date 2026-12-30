@@ -350,7 +350,7 @@ function presetAdd(k){
   S.menu = null; S.dlg = null;
 }
 let WINACC = false;
-function presetSettings(){ LT = {stopOnQuit:true, startWithWin:false, winAccent:WINACC}; S.menu = null; S.dlg = null; }
+function presetSettings(){ LT = {startWithWin:false, winAccent:WINACC}; S.menu = null; S.dlg = null; }
 function presetTray(k){
   const m = {menu:['running','stopped','stopped'], changing:['stopping','starting','running'], none:['stopped','stopped','stopped'], tips:['running','stopped','stopped']}[k];
   TR = ['pg','mysql','redis'].map((id,i) => ({id, name:SVC[id].name, st:m[i]}));
@@ -477,7 +477,7 @@ function settingsView(){
   const sw = (k, label) => `<div class="srow"><div class="rm"><div class="txt"><div class="t">${label}</div></div>
     <div class="ctl"><button class="sw ${LT[k]?'on':''}" role="switch" aria-checked="${LT[k]}" aria-label="${label}" data-act="setting" data-k="${k}"></button></div></div></div>`;
   return `<div class="hdr">${backBtn()}<div class="ttl"><h2>Settings</h2></div></div>
-    <div class="scroll"><div class="card" style="margin-top:2px">${sw('stopOnQuit','Stop all services when Khidmat quits')}${sw('startWithWin','Start Khidmat with Windows, in the tray')}${sw('winAccent','Use the Windows accent colour')}</div>
+    <div class="scroll"><div class="card" style="margin-top:2px">${sw('startWithWin','Start Khidmat with Windows, in the tray')}${sw('winAccent','Use the Windows accent colour')}</div>
       <h3 class="sec">About</h3>
       <div class="card"><div class="srow"><div class="t num">Khidmat 0.1.0</div></div>
         <div class="srow"><div class="links"><button class="link" data-act="noop">Open log folder</button><button class="link" data-act="noop">Source on GitHub</button></div></div></div></div>`;
@@ -549,7 +549,7 @@ function trayHtml(){
   const running = TR.filter(t => t.st==='running').length;
   if(S.state.tray==='tips'){
     const tip = (t, on) => `<div class="tray"><div class="tray-tip">${t}</div>${taskbar(on)}</div>`;
-    return `<div class="desk">${tip('Khidmat · nothing running', false)}${tip('Khidmat · 1 running', true)}${tip('Khidmat · stopping services…', true)}</div>`;
+    return `<div class="desk">${tip('Khidmat · nothing running', false)}${tip('Khidmat · 1 running', true)}</div>`;
   }
   const items = TR.map(t => {
     if(t.st==='starting' || t.st==='stopping') return `<button class="mi" disabled>${t.name} (${t.st}…)</button>`;

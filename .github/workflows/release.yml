@@ -1,7 +1,8 @@
 # Builds the Windows setup (A1, A14).
 # - Run by hand (Actions → Release → Run workflow): builds it and keeps it as a workflow artifact, a dry run.
-# - Push a tag vX.Y.Z matching the version in Cargo.toml: also creates a draft pre-release with the setup and
-#   SHA256SUMS.txt, with docs/releases/<version>.md as its text. Review it, then publish it.
+# - Push a tag vX.Y.Z matching the version in Cargo.toml: also creates a draft release with the setup and
+#   SHA256SUMS.txt, with docs/releases/<version>.md as its text. After the
+#   owner's approval it signs the setup and publishes. Not a pre-release: installed copies are never offered one.
 name: Release
 
 on:
@@ -62,5 +63,50 @@ jobs:
         run: |
           notes=(--notes "Built by GitHub Actions from $GITHUB_SHA.")
           [ -f "docs/releases/$VERSION.md" ] && notes=(--notes-file "docs/releases/$VERSION.md")
-          gh release create "$GITHUB_REF_NAME" dist/Khidmat-Setup-*.exe dist/SHA256SUMS.txt --draft --prerelease --verify-tag \
-            --title "Khidmat $VERSION (test release)" "${notes[@]}"
+          gh release create "$GITHUB_REF_NAME" dist/Khidmat-Setup-*.exe dist/SHA256SUMS.txt --draft --verify-tag \
+            --title "Khidmat $VERSION" "${notes[@]}"
+
+  # Waits for the owner's approval (the environment "release"), so the draft can be tried first. Only this job can read the key.
+  publish:
+    needs: release
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+          path: dist
+      - name: Install minisign
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/minisign.tar.gz" https://github.com/jedisct1/minisign/releases/download/2.0.1/minisign-2.0.1-linux.tar.gz
+          echo "a6e6f0eb5affcd13b730fcd04acc0537c9260ef03eee0b510af2c35255c4273d  $RUNNER_TEMP/minisign.tar.gz" | sha256sum -c
+          tar -xzf "$RUNNER_TEMP/minisign.tar.gz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/minisign-linux/x86_64" >> "$GITHUB_PATH"
+      - name: Check the draft still has the setup built here
+        run: |
+          VERSION=${GITHUB_REF_NAME#v}
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          gh release download "$GITHUB_REF_NAME" --pattern "Khidmat-Setup-$VERSION.exe" --dir draft
+          cmp "draft/Khidmat-Setup-$VERSION.exe" "dist/Khidmat-Setup-$VERSION.exe"
+      - name: Sign
+        env:
+          UPDATE_KEY: ${{ secrets.UPDATE_KEY }}
+          UPDATE_KEY_PASSWORD: ${{ secrets.UPDATE_KEY_PASSWORD }}
+        # 17763: the oldest Windows build the setup accepts, MinVersion in its .iss.
+        run: bash scripts/sign-update.sh Khidmat "$VERSION" 17763 "dist/Khidmat-Setup-$VERSION.exe" crates/khidmat-app/update-keys.txt update.json
+      - name: Publish
+        run: |
+          gh release upload "$GITHUB_REF_NAME" update.json --clobber
+          gh release edit "$GITHUB_REF_NAME" --draft=false --prerelease=false --latest
+      - name: Check that apps can read it
+        run: |
+          for try in $(seq 24); do
+            curl -sfL -o live.json "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/update.json" && cmp -s live.json update.json && exit 0
+            sleep 5
+          done
+          echo "::error::Khidmat is published, but apps don't get the new update.json yet"; exit 1

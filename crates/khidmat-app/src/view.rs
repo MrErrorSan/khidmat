@@ -7,9 +7,11 @@ use khidmat_core::dbs::keys_text;
 use khidmat_core::svc::{self, Shown, SvcError};
 use slint::{ModelRc, SharedString, VecModel};
 
+use crate::platform::updates::{self, Banner, Check};
 use crate::tray::Badge;
 use crate::{
-    AddRow, DbPage, DbRow, Dialog, Home, Labels, MainWindow, MenuEntry, ServiceRow, Settings, ToolRow, TrayItem, Win,
+    AddRow, DbPage, DbRow, Dialog, Home, Labels, MainWindow, MenuEntry, ServiceRow, Settings, ToolRow, TrayItem,
+    Update, Win,
 };
 use slint::{ComponentHandle, Model as _};
 
@@ -207,21 +209,10 @@ pub struct AddItem {
     pub error: Option<AddError>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SettingsModel {
-    pub stop_on_quit: bool,
     pub start_with_windows: bool,
     pub windows_accent: bool,
-}
-
-impl Default for SettingsModel {
-    fn default() -> Self {
-        SettingsModel {
-            stop_on_quit: true,
-            start_with_windows: false,
-            windows_accent: false,
-        }
-    }
 }
 
 /// The open dialog.
@@ -258,10 +249,12 @@ pub struct Model {
     pub add: Vec<AddItem>,
     pub settings: SettingsModel,
     pub dialog: Option<DialogModel>,
-    /// Quit with Stop on quit on: the tray tooltip says `Khidmat · stopping services…` (A9).
-    pub quitting: bool,
     /// A helper job (install, set-up, uninstall) runs: one at a time, so Add's `Install` buttons are disabled.
     pub job_running: bool,
+    /// What the updater last said.
+    pub update: updates::View,
+    /// Restart now was pressed: the setup is about to replace Khidmat, so no job may start.
+    pub restarting: bool,
 }
 
 impl Model {
@@ -287,9 +280,17 @@ impl Model {
         self.services.iter().filter(|s| s.running()).count()
     }
 
-    /// Any install is under way (one at a time).
+    /// News from the updater. When it was asked to restart and still says something, the setup didn't start. A check that
+    /// was under way when it was asked reports first, and says nothing about that.
+    pub fn set_update(&mut self, news: updates::View) {
+        let from_check = [&self.update, &news].iter().any(|v| v.check == Check::Checking);
+        self.restarting &= from_check && matches!(news.banner, Banner::Ready(_));
+        self.update = news;
+    }
+
+    /// Any install is under way (one at a time), or Khidmat's own update.
     pub fn installing(&self) -> bool {
-        self.job_running || self.add.iter().any(|a| a.step.is_some())
+        self.job_running || self.restarting || self.add.iter().any(|a| a.step.is_some())
     }
 
     /// A helper job runs (an install, or a row's set-up or uninstall): `Set up` and `Uninstall…` wait (UI audit m7).
@@ -337,10 +338,12 @@ pub fn labels() -> Labels {
         installed: s("Installed"),
         add_title: s("Add services and tools"),
         settings_title: s("Settings"),
-        stop_on_quit: s("Stop all services when Khidmat quits"),
         start_with_windows: s("Start Khidmat with Windows, in the tray"),
         windows_accent: s("Use the Windows accent colour"),
         about: s("About"),
+        check_now: s("Check now"),
+        update_automatically: s("Update automatically"),
+        dismiss: s("Dismiss"),
         version: format!("Khidmat {}", env!("CARGO_PKG_VERSION")).into(),
         open_log_folder: s("Open log folder"),
         source: s("Source on GitHub"),
@@ -351,6 +354,76 @@ pub fn labels() -> Labels {
         use_server_login: s("Use server login"),
         no_databases: s("No databases yet."),
         no_databases_text: s("Create one in DBeaver, then press Refresh."),
+    }
+}
+
+const NOW: &str = env!("CARGO_PKG_VERSION");
+const NO_ANSWER: &str = "Couldn't check for updates on GitHub.";
+
+/// Settings › About: the check's result, the update button and its panel (UI-SPEC "Settings").
+pub fn update(m: &Model) -> Update {
+    let u = &m.update;
+    let checking = u.check == Check::Checking;
+    let (kind, title, text, row) = match &u.banner {
+        Banner::None => (0, String::new(), String::new(), String::new()),
+        Banner::Ready(v) => (
+            1,
+            format!("Khidmat {v} is ready"),
+            "It will be installed the next time Khidmat starts.".into(),
+            format!("{v} is ready and will be installed the next time Khidmat starts."),
+        ),
+        Banner::Updated(v) => (2, format!("Khidmat was updated to {v}"), String::new(), String::new()),
+        Banner::Failed(v) => (
+            3,
+            format!("Khidmat {v} didn't install"),
+            if u.check == Check::Failed {
+                NO_ANSWER.into()
+            } else {
+                format!("You still have Khidmat {NOW}.")
+            },
+            format!("The update to {v} didn't install."),
+        ),
+    };
+    let (primary, action, enabled) = match kind {
+        1 => ("Restart now", "update-restart", !m.job_busy()),
+        3 if checking => ("Checking…", "update-check", false),
+        3 => ("Try again", "update-check", true),
+        _ => ("", "", false),
+    };
+    Update {
+        kind: if u.dismissed { 0 } else { kind },
+        title: title.into(),
+        text: text.into(),
+        primary: primary.into(),
+        primary_action: action.into(),
+        primary_enabled: enabled,
+        page: if kind == 3 { "Download" } else { "What's new" }.into(),
+        result: match u.check {
+            _ if !u.installed => "This copy doesn't update itself.".into(),
+            Check::Idle => row.into(),
+            Check::Checking => "Checking for updates…".into(),
+            Check::UpToDate => "You have the latest version.".into(),
+            Check::Failed => NO_ANSWER.into(),
+        },
+        available: u.installed,
+        automatic: u.automatic,
+        checking,
+    }
+}
+
+/// The tray's update item ("" = none) and whether it is enabled (UI-SPEC "Tray").
+pub fn tray_update(m: &Model) -> (String, bool) {
+    match &m.update.banner {
+        Banner::Ready(v) => (format!("Restart to update to {v}"), !m.job_busy()),
+        _ => Default::default(),
+    }
+}
+
+/// The page of the release that the update panel is about.
+pub fn release_url(u: &updates::View) -> String {
+    match &u.banner {
+        Banner::Ready(v) | Banner::Updated(v) | Banner::Failed(v) => format!("{SOURCE_URL}/releases/tag/v{v}"),
+        Banner::None => format!("{SOURCE_URL}/releases/latest"),
     }
 }
 
@@ -880,11 +953,11 @@ pub fn render(ui: &MainWindow, m: &Model) {
         ui.global::<Win>().set_tip(SharedString::new());
     }
     ui.set_settings(Settings {
-        stop_on_quit: m.settings.stop_on_quit,
         start_with_windows: m.settings.start_with_windows,
         windows_accent: m.settings.windows_accent,
     });
     ui.set_windows_accent(m.settings.windows_accent);
+    ui.set_update(update(m));
     ui.set_dialog(dialog(m));
 }
 
@@ -892,9 +965,7 @@ pub fn render(ui: &MainWindow, m: &Model) {
 pub fn tray(m: &Model) -> (Badge, String, Vec<TrayItem>, bool) {
     let running = m.running();
     let badge = if running > 0 { Badge::Check } else { Badge::Off };
-    let tip = if m.quitting {
-        "Khidmat · stopping services…".to_string()
-    } else if running == 0 {
+    let tip = if running == 0 {
         "Khidmat · nothing running".to_string()
     } else {
         format!("Khidmat · {running} running")
@@ -947,12 +1018,15 @@ pub enum UiState {
     AddInstalling,
     AddError,
     Settings,
+    UpdateReady,
+    UpdateUpdated,
+    UpdateFailed,
     DialogUninstall,
     DialogLogin,
 }
 
 impl UiState {
-    pub const NAMES: [&'static str; 17] = [
+    pub const NAMES: [&'static str; 20] = [
         "home-empty",
         "home",
         "home-running",
@@ -968,6 +1042,9 @@ impl UiState {
         "add-installing",
         "add-error",
         "settings",
+        "update-ready",
+        "update-updated",
+        "update-failed",
         "dialog-uninstall",
         "dialog-login",
     ];
@@ -990,6 +1067,9 @@ impl UiState {
             "add-installing" => AddInstalling,
             "add-error" => AddError,
             "settings" => Settings,
+            "update-ready" => UpdateReady,
+            "update-updated" => UpdateUpdated,
+            "update-failed" => UpdateFailed,
             "dialog-uninstall" => DialogUninstall,
             "dialog-login" => DialogLogin,
             _ => return None,
@@ -1186,6 +1266,11 @@ pub fn sample(state: UiState) -> Model {
             server_user: "postgres".into(),
             ..Default::default()
         },
+        update: updates::View {
+            automatic: true,
+            installed: true,
+            ..Default::default()
+        },
         ..Default::default()
     };
     match state {
@@ -1274,6 +1359,18 @@ pub fn sample(state: UiState) -> Model {
             ));
         }
         UiState::Settings => m.page = Page::Settings,
+        UiState::UpdateReady => {
+            m.page = Page::Settings;
+            m.update.banner = Banner::Ready("0.0.2".into());
+        }
+        UiState::UpdateUpdated => {
+            m.page = Page::Settings;
+            m.update.banner = Banner::Updated(NOW.into());
+        }
+        UiState::UpdateFailed => {
+            m.page = Page::Settings;
+            m.update.banner = Banner::Failed("0.0.2".into());
+        }
         UiState::DialogUninstall => {
             m.dialog = Some(DialogModel::Uninstall {
                 id: "postgresql".into(),
@@ -1445,6 +1542,54 @@ mod tests {
         let t = tool_row(&sample_tool("php"), false);
         assert!(t.entries.iter().all(|e| e.enabled));
         assert_eq!(t.entries.row_data(3).unwrap().arg.as_str(), "php:3");
+    }
+
+    /// If this breaks, the setup replaces the exe under a helper, or a job starts under the setup (U13).
+    #[test]
+    fn restart_now_and_jobs_exclude_each_other() {
+        let mut m = sample(UiState::UpdateReady);
+        assert!(update(&m).primary_enabled && tray_update(&m).1);
+        m.job_running = true;
+        assert!(!update(&m).primary_enabled && !tray_update(&m).1);
+        m.job_running = false;
+        m.restarting = true;
+        assert!(m.job_busy() && !update(&m).primary_enabled);
+        let ready = m.update.clone();
+        // A check that was under way reports before the restart does: still restarting.
+        m.set_update(updates::View {
+            check: Check::Checking,
+            ..ready.clone()
+        });
+        m.set_update(ready.clone());
+        assert!(m.restarting);
+        // The restart itself says "not now": jobs may run again.
+        m.set_update(ready.clone());
+        assert!(!m.restarting);
+        m.restarting = true;
+        m.set_update(updates::View {
+            banner: Banner::Failed("0.0.2".into()),
+            check: Check::Checking,
+            ..ready
+        });
+        assert!(!m.restarting);
+    }
+
+    /// If this breaks, a click opens the wrong page or the panel says something UI-SPEC doesn't.
+    #[test]
+    fn update_words_follow_the_news() {
+        let u = update(&sample(UiState::UpdateReady));
+        assert_eq!((u.kind, u.title.as_str()), (1, "Khidmat 0.0.2 is ready"));
+        let mut m = sample(UiState::UpdateFailed);
+        let u = update(&m);
+        assert_eq!(u.text.as_str(), format!("You still have Khidmat {NOW}."));
+        assert_eq!((u.primary.as_str(), u.page.as_str()), ("Try again", "Download"));
+        assert!(release_url(&m.update).ends_with("/releases/tag/v0.0.2"));
+        m.update.check = Check::Failed;
+        assert_eq!(update(&m).text.as_str(), NO_ANSWER);
+        m.update.dismissed = true;
+        assert_eq!(update(&m).kind, 0);
+        m.update.installed = false;
+        assert_eq!(update(&m).result.as_str(), "This copy doesn't update itself.");
     }
 
     #[test]

@@ -22,7 +22,7 @@ use khidmat_core::svc::{self, Shown, SvcError, SvcInfo, SvcState};
 use slint::{Timer, TimerMode};
 
 use crate::app::{self, App};
-use crate::platform::{self, ElevateError, Installed};
+use crate::platform::{self, Dirs, ElevateError, Installed};
 use crate::view::{
     self, AddError, AddItem, AddStep, Db, DbState, DialogModel, Glyph, HelperStep, Model, Page, Service, SettingsModel,
     SvcShown, Tool, ToolKind,
@@ -33,8 +33,6 @@ const POLL_OPEN: Duration = Duration::from_secs(2);
 const POLL_TRAY: Duration = Duration::from_secs(15);
 /// Starting… / Stopping… last at most this long (A3).
 const OP_TIMEOUT: Duration = Duration::from_secs(30);
-/// Quit stops everything within this (A9).
-const QUIT_CAP: Duration = Duration::from_secs(15);
 /// Running → Stopped this soon after a start counts as a failed start (plan, "SCM": port check).
 const EARLY_STOP: Duration = Duration::from_secs(10);
 /// D15: a client run is killed after 5 s.
@@ -517,16 +515,18 @@ pub struct Controller {
     details: RefCell<HashMap<String, PathBuf>>,
     /// Rows whose failed job's error line stays while they aren't set up ([`held_error`]).
     held: RefCell<HashSet<String>>,
-    quitting: Cell<bool>,
 }
 
 impl Controller {
     pub fn new() -> Rc<Controller> {
-        let dirs = platform::dirs();
+        Controller::with(Catalog::shipped(), platform::dirs())
+    }
+
+    fn with(cat: Catalog, dirs: Dirs) -> Rc<Controller> {
         let cfg = Config::load(&dirs.config_file);
         let state = State::load(&dirs.state_file);
         Rc::new(Controller {
-            cat: Arc::new(Catalog::shipped()),
+            cat: Arc::new(cat),
             dirs,
             cfg: RefCell::new(cfg),
             state: RefCell::new(state),
@@ -547,7 +547,6 @@ impl Controller {
             job: RefCell::new(None),
             details: RefCell::default(),
             held: RefCell::default(),
-            quitting: Cell::new(false),
         })
     }
 
@@ -563,7 +562,6 @@ impl Controller {
         let cfg = self.cfg.borrow();
         let mut m = Model {
             settings: SettingsModel {
-                stop_on_quit: cfg.stop_on_quit,
                 start_with_windows: cfg.start_with_windows,
                 windows_accent: cfg.windows_accent,
             },
@@ -582,10 +580,6 @@ impl Controller {
 
     fn restart_timer(&self, window_open: bool) {
         self.window_open.set(window_open);
-        // Quitting: no more polls, so nothing overwrites the Stopping… rows.
-        if self.quitting.get() {
-            return;
-        }
         self.timer.start(TimerMode::Repeated, poll_interval(window_open), || {
             app::with(|a| {
                 if let Some(c) = a.ctl() {
@@ -629,9 +623,6 @@ impl Controller {
     // Polling (D10)
 
     fn poll(self: &Rc<Self>, full: bool) {
-        if self.quitting.get() {
-            return;
-        }
         if self.polling.get() {
             if full {
                 self.want_full.set(true);
@@ -854,8 +845,8 @@ impl Controller {
             })
             .collect();
         m.add = add;
-        m.job_running = job.is_some();
-        m.quitting = self.quitting.get();
+        // Also a helper that an earlier copy of the app started.
+        m.job_running = job.is_some() || platform::elevate::job_runs();
         early
     }
 
@@ -880,9 +871,6 @@ impl Controller {
 
     /// Every action with a real effect (`App::dispatch`'s ids).
     pub fn act(self: &Rc<Self>, app: &Rc<App>, id: &str, arg: &str) {
-        if self.quitting.get() {
-            return;
-        }
         match id {
             "toggle" => self.toggle(app, arg),
             "stop-all" => {
@@ -951,8 +939,11 @@ impl Controller {
                     self.clear_login(app, service, db);
                 }
             }
-            "stop-on-quit" | "start-with-windows" | "windows-accent" => self.setting(app, id, arg == "1"),
-            "quit" => self.quit(app),
+            "start-with-windows" | "windows-accent" => self.setting(app, id, arg == "1"),
+            // Running services keep running (D2, A9).
+            "quit" => {
+                let _ = slint::quit_event_loop();
+            }
             _ => app::log(&format!("Unknown action: {id} {arg}")),
         }
     }
@@ -1071,60 +1062,6 @@ impl Controller {
         self.rebuild_and_render(app);
     }
 
-    /// A9: with Stop on quit on, every running set-up service stops (in parallel, at most 15 s), then Khidmat exits.
-    fn quit(self: &Rc<Self>, app: &Rc<App>) {
-        let targets = if self.cfg.borrow().stop_on_quit {
-            app.model.borrow().stop_all_targets()
-        } else {
-            Vec::new()
-        };
-        if targets.is_empty() {
-            let _ = slint::quit_event_loop();
-            return;
-        }
-        self.quitting.set(true);
-        self.timer.stop();
-        // In flight: a late poll or start/stop result leaves these rows as Stopping….
-        for id in &targets {
-            let gen = self.gen();
-            self.ops.borrow_mut().insert(id.clone(), (gen, OpKind::Stop));
-        }
-        {
-            let mut m = app.model.borrow_mut();
-            m.quitting = true;
-            m.dialog = None;
-            for id in &targets {
-                if let Some(s) = m.service_mut(id) {
-                    s.shown = SvcShown::Stopping;
-                }
-            }
-        }
-        app.render();
-        app::log(&format!("Quit: stopping {}", targets.join(", ")));
-        let items: Vec<Item> = targets.iter().filter_map(|id| self.item(id).cloned()).collect();
-        spawn(move || {
-            let deadline = Instant::now() + QUIT_CAP;
-            let workers: Vec<_> = items
-                .into_iter()
-                .filter_map(|item| {
-                    std::thread::Builder::new()
-                        .stack_size(256 * 1024)
-                        .spawn(move || (item.id.clone(), run_stop(&item, deadline).0))
-                        .ok()
-                })
-                .collect();
-            let results: Vec<String> = workers
-                .into_iter()
-                .filter_map(|w| w.join().ok())
-                .map(|(id, r)| format!("{id}: {r:?}"))
-                .collect();
-            let _ = slint::invoke_from_event_loop(move || {
-                app::log(&format!("Quit: {}", results.join(", ")));
-                let _ = slint::quit_event_loop();
-            });
-        });
-    }
-
     // ---- Menus (A7, A16)
 
     fn copy_url(&self, app: &Rc<App>, id: &str) {
@@ -1235,17 +1172,13 @@ impl Controller {
         }
     }
 
-    // ---- Settings (D2, D18, A10)
+    // ---- Settings (D18, A10)
 
     fn setting(&self, app: &Rc<App>, id: &str, on: bool) {
         {
             let mut cfg = self.cfg.borrow_mut();
             let mut m = app.model.borrow_mut();
             match id {
-                "stop-on-quit" => {
-                    cfg.stop_on_quit = on;
-                    m.settings.stop_on_quit = on;
-                }
                 "start-with-windows" => {
                     if let Err(e) = platform::set_autostart(on) {
                         app::log(&format!("Start with Windows not changed ({e})"));
@@ -1268,8 +1201,8 @@ impl Controller {
 
     /// Writes `jobs/<stamp>-<id>.toml`, runs it elevated on a worker, and tails its progress every 300 ms.
     fn start_job(self: &Rc<Self>, app: &Rc<App>, action: Action, id: &str) {
-        if self.job.borrow().is_some() {
-            app::log(&format!("{action:?} {id}: another job is running"));
+        if app.model.borrow().job_busy() {
+            app::log(&format!("{action:?} {id}: another job or an update is running"));
             return;
         }
         if self.item(id).is_none() {
@@ -1996,5 +1929,31 @@ mod tests {
             platform::item_path(mysql, Some(Path::new(r"C:\x")), &data),
             PathBuf::from(r"C:\ProgramData\Khidmat\mysql\data")
         );
+    }
+
+    #[test]
+    fn quit_stops_no_service_even_with_an_old_config_a9() {
+        let dir = std::env::temp_dir().join(format!("khidmat-quit-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let dirs = Dirs {
+            config_file: dir.join("config.toml"),
+            state_file: dir.join("state.toml"),
+            jobs: dir.join("jobs"),
+            cache: dir.join("cache"),
+            log_file: dir.join("khidmat.log"),
+        };
+        std::fs::write(&dirs.config_file, "stop_on_quit = true\nwindows_accent = true\n").unwrap();
+        // An empty catalog: a stop has no real service to reach, so this never touches the PC's databases.
+        let ctl = Controller::with(Catalog { items: Vec::new() }, dirs);
+        assert!(ctl.cfg.borrow().windows_accent, "the old config loads");
+        let model = Model {
+            services: vec![view::sample_service("postgresql", SvcShown::Running)],
+            ..Default::default()
+        };
+        let app = App::new(model, 0, true);
+        ctl.act(&app, "quit", "");
+        assert_eq!(app.model.borrow().services[0].shown, SvcShown::Running);
+        assert!(ctl.ops.borrow().is_empty(), "no stop in flight");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

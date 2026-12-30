@@ -7,12 +7,14 @@ pub mod autostart;
 pub mod clipboard;
 pub mod efficiency;
 pub mod elevate;
+pub mod events;
 pub mod installed;
 pub mod instance;
 pub mod run;
 pub mod scm;
 pub mod shell;
 pub mod sys;
+pub mod updates;
 
 use khidmat_core::catalog::{self, Item};
 use khidmat_core::svc::{SvcError, SvcInfo};

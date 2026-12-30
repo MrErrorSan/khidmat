@@ -23,6 +23,7 @@ slint-build = "=1.18.1"
 serde = { version = "1", features = ["derive"] }
 toml = "0.9"
 khidmat-core = { path = "crates/khidmat-core" }
+updater = { path = "crates/updater" }
 
 # Size first (D13: exe ≤ 12 MB), Raasta's profile.
 [profile.release]
@@ -31,3 +32,11 @@ lto = true
 codegen-units = 1
 strip = true
 panic = "abort"
+
+# Signing in the updater's tests takes half a minute without this.
+[profile.dev.package.minisign]
+opt-level = 3
+[profile.dev.package.sha2]
+opt-level = 3
+[profile.dev.package.minisign-verify]
+opt-level = 3

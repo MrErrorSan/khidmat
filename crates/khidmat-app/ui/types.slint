@@ -76,7 +76,22 @@ export struct AddRow {
     done: bool,        // `step` is `Done` (success colour with a check)
 }
 
-export struct Settings { stop-on-quit: bool, start-with-windows: bool, windows-accent: bool }
+export struct Settings { start-with-windows: bool, windows-accent: bool }
+
+// Settings › About: the check's result, the update button and its panel. kind: 0 none, 1 ready, 2 updated, 3 failed.
+export struct Update {
+    kind: int,
+    title: string,
+    text: string,            // "" = none
+    primary: string,         // the panel's accent button; "" = none
+    primary-action: string,
+    primary-enabled: bool,
+    page: string,            // What's new, or Download
+    result: string,          // under the version; "" = none
+    available: bool,         // this copy can update itself: Check now and the switch show
+    automatic: bool,
+    checking: bool,
+}
 
 // The one dialog style. `login`: shows the User / Password fields; `clear`: shows `Use server login` (left).
 export struct Dialog {
@@ -144,10 +159,12 @@ export struct Labels {
     installed: string,
     add-title: string,
     settings-title: string,
-    stop-on-quit: string,
     start-with-windows: string,
     windows-accent: string,
     about: string,
+    check-now: string,
+    update-automatically: string,
+    dismiss: string,
     version: string,
     open-log-folder: string,
     source: string,

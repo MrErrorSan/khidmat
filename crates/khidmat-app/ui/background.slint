@@ -14,9 +14,12 @@ export component Tray inherits SystemTrayIcon {
     in property <bool> stop-all-enabled;
     in property <string> open-text;
     in property <string> quit-text;
+    in property <string> update-text;      // Restart to update to {new}; "" = no item
+    in property <bool> update-enabled;
     callback open();
     callback toggle(string);
     callback stop-all();
+    callback update-restart();
     callback quit();
 
     icon: root.image;
@@ -25,6 +28,12 @@ export component Tray inherits SystemTrayIcon {
     clicked => { root.open(); }
 
     Menu {
+        if root.update-text != "": MenuItem {
+            title: root.update-text;
+            enabled: root.update-enabled;
+            activated => { root.update-restart(); }
+        }
+        if root.update-text != "": MenuSeparator { }
         for it in root.items: MenuItem {
             title: it.text;
             enabled: it.enabled;

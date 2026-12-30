@@ -20,28 +20,14 @@ pub struct ServiceCfg {
     pub databases: BTreeMap<String, Login>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
-    /// D2: on by default.
-    pub stop_on_quit: bool,
     pub start_with_windows: bool,
     /// D18: false = brand plum accent.
     pub windows_accent: bool,
     pub first_close_seen: bool,
     pub services: BTreeMap<String, ServiceCfg>,
-}
-
-impl Default for Config {
-    fn default() -> Self {
-        Config {
-            stop_on_quit: true,
-            start_with_windows: false,
-            windows_accent: false,
-            first_close_seen: false,
-            services: BTreeMap::new(),
-        }
-    }
 }
 
 impl Config {
@@ -139,17 +125,17 @@ mod tests {
     }
 
     #[test]
-    fn a_missing_config_gives_the_defaults_with_stop_on_quit_on() {
+    fn a_missing_config_gives_the_defaults() {
         let c = Config::load(&tmp("missing"));
         assert_eq!(c, Config::default());
-        assert!(c.stop_on_quit && !c.start_with_windows && !c.windows_accent);
+        assert!(!c.start_with_windows && !c.windows_accent);
     }
 
     #[test]
     fn config_round_trip_keeps_server_and_per_db_logins_a17() {
         let path = tmp("config");
         let mut c = Config {
-            stop_on_quit: false,
+            start_with_windows: true,
             ..Config::default()
         };
         c.set_login("postgresql", None, login("postgres", "pg pass"));
@@ -168,7 +154,8 @@ mod tests {
     }
 
     #[test]
-    fn the_plans_config_example_loads() {
+    fn an_old_config_with_stop_on_quit_still_loads() {
+        // The plan's example. The setting is gone (D2, 2026-12-30): its line is ignored, the rest is kept.
         let c: Config = toml::from_str(
             "stop_on_quit = true\nstart_with_windows = false\nwindows_accent = false\nfirst_close_seen = false\n\
              [services.postgresql]\nuser = \"postgres\"\npassword = \"postgres\"\n\

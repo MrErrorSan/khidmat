@@ -24,8 +24,10 @@ them:
   prompt each. PostgreSQL's install builds pgvector for you.
 - **Your databases per server:** name, owner, size, when it last changed and which login it uses, with one click to
   open it in DBeaver or copy its connection URL.
-- **From the tray:** start and stop each service, or stop them all. Quitting Khidmat stops them too (you can turn
-  that off).
+- **From the tray:** start and stop each service, or stop them all. Quitting Khidmat leaves them
+  running.
+- **Updates itself:** once a week Khidmat checks GitHub for a new version, downloads it quietly and installs it the next
+  time it starts. Updates are signed and never stop a service. You can turn this off in **Settings › About**.
 
 Every service listens on 127.0.0.1 only. The logins are dev defaults: PostgreSQL `postgres` / `postgres`, MySQL
 `root` / `root`, and Redis without a password. Don't use this setup for anything reachable from a network.

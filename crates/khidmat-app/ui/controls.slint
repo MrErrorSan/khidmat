@@ -2,7 +2,7 @@
 // menu, links, the indeterminate bar, the status dot, tooltips and the dialog card. Every accent comes from
 // `Theme.accent` (D18), never from Slint's Palette.
 import { Theme, Icons, Icon } from "theme.slint";
-import { Dialog, MenuEntry, Labels } from "types.slint";
+import { Dialog, MenuEntry, Labels, Update } from "types.slint";
 
 // The window's height (menus open upward near the bottom) and the one tooltip, drawn above everything by the window.
 export global Win {
@@ -224,6 +224,7 @@ export component IconButton inherits Rectangle {
     in property <string> tip;
     in property <bool> pressed;
     in property <bool> in-dialog;
+    in property <brush> ink: Theme.text-secondary;
     callback clicked;
     forward-focus: fs;
     width: 32px;
@@ -240,7 +241,7 @@ export component IconButton inherits Rectangle {
     Icon {
         commands: root.icon;
         size: 20px;
-        stroke: ta.has-hover || root.pressed ? Theme.text : Theme.text-secondary;
+        stroke: ta.has-hover || root.pressed ? Theme.text : root.ink;
     }
     ta := TouchArea { clicked => { root.clicked(); } }
     fs := FocusScope {
@@ -482,6 +483,127 @@ export component MoreButton inherits Rectangle {
                     font-size: 12px;
                     color: Theme.text;
                     accessible-role: none;
+                }
+            }
+        }
+    }
+}
+
+// The update button (Settings › About) and the panel it opens, drawn like the `⋯` menu. It takes no room while there is
+// no news; it isn't under an `if`, so the panel closes properly when the news goes.
+export component UpdateButton inherits Rectangle {
+    in property <Update> data;
+    in property <string> dismiss;
+    callback act(string);
+    property <int> kind: root.data.kind;
+    property <string> icon: root.kind == 1 ? Icons.download : root.kind == 2 ? Icons.check : Icons.alert;
+    property <brush> ink: Theme.tone(root.kind == 1 ? 2 : root.kind == 2 ? 1 : 3);
+    property <length> below: Win.height - self.absolute-position.y - self.height - 8px;
+    width: root.kind == 0 ? 0px : 32px;
+    height: 32px;
+    changed kind => { if root.kind == 0 { popup.close(); } }
+    if root.kind != 0: IconButton {
+        icon: root.icon;
+        ink: root.ink;
+        label: root.data.title;
+        tip: root.data.title;
+        clicked => {
+            Win.tip = "";
+            popup.show();
+        }
+    }
+    popup := PopupWindow {
+        property <length> h: body.preferred-height;
+        x: max(16px - root.absolute-position.x, root.width - self.width);
+        y: root.below < self.h + 2px ? -self.h - 2px : root.height + 2px;
+        width: 304px;
+        height: self.h;
+        close-policy: close-on-click-outside;
+        Rectangle {
+            background: Theme.menu-bg;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Theme.frame-stroke;
+            drop-shadow-blur: 16px;
+            drop-shadow-offset-y: 8px;
+            drop-shadow-color: #00000024;
+            accessible-role: groupbox;
+            accessible-label: root.data.title;
+            // Esc closes the panel (and only the panel).
+            FocusScope {
+                focus-on-tab-navigation: false;
+                focus-on-click: false;
+                init => { self.focus(); }
+                key-pressed(e) => {
+                    if e.text == Key.Escape {
+                        Win.esc-handled = true;
+                        popup.close();
+                        return accept;
+                    }
+                    reject
+                }
+                body := VerticalLayout {
+                    padding: 8px;
+                    padding-left: 16px;
+                    padding-bottom: 16px;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        VerticalLayout {
+                            alignment: center;
+                            Icon {
+                                commands: root.icon;
+                                stroke: root.ink;
+                            }
+                        }
+                        Text {
+                            horizontal-stretch: 1;
+                            text: root.data.title;
+                            font-size: 14px;
+                            font-weight: 600;
+                            color: Theme.text;
+                            overflow: elide;
+                            vertical-alignment: center;
+                            accessible-role: none;
+                        }
+                        IconButton {
+                            icon: Icons.close;
+                            label: root.dismiss;
+                            tip: root.dismiss;
+                            clicked => {
+                                Win.tip = "";
+                                root.act("update-dismiss");
+                                popup.close();
+                            }
+                        }
+                    }
+                    if root.data.text != "": HorizontalLayout {
+                        padding-left: 28px;
+                        padding-right: 8px;
+                        Text {
+                            // Its own width: without it the height is that of one line.
+                            width: 252px;
+                            text: root.data.text;
+                            font-size: 13px;
+                            color: Theme.text-secondary;
+                            wrap: word-wrap;
+                        }
+                    }
+                    HorizontalLayout {
+                        padding-left: 28px;
+                        padding-top: 12px;
+                        spacing: 8px;
+                        alignment: start;
+                        if root.data.primary != "": Button {
+                            text: root.data.primary;
+                            accent: true;
+                            enabled: root.data.primary-enabled;
+                            clicked => { root.act(root.data.primary-action); }
+                        }
+                        Button {
+                            text: root.data.page;
+                            clicked => { root.act("update-page"); }
+                        }
+                    }
                 }
             }
         }

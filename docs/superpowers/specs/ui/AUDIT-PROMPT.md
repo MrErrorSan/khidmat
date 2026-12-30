@@ -21,8 +21,8 @@ rounds, and one round reached the owner unaudited.
 >
 > **The app under test:** `target\release\khidmat.exe`. `--ui-state <name>` opens any state with sample data (names:
 > `home-empty`, `home`, `home-running`, `home-busy`, `home-setup`, `home-error`, `dbs`, `dbs-stopped`, `dbs-empty`,
-> `dbs-login-failed`, `dbs-redis`, `add`, `add-installing`, `add-error`, `settings`, `dialog-uninstall`,
-> `dialog-login`); `--light` / `--dark` force the theme. Clicks inside a `--ui-state` window simulate the next state.
+> `dbs-login-failed`, `dbs-redis`, `add`, `add-installing`, `add-error`, `settings`,
+> `update-ready`, `update-updated`, `update-failed`, `dialog-uninstall`, `dialog-login`); `--light` / `--dark` force the theme. Clicks inside a `--ui-state` window simulate the next state.
 > Screenshot only Khidmat's window (`crates/khidmat-app/tools/capture.ps1`), never the desktop. Don't press Set up,
 > Install or Uninstall in the real app (without `--ui-state`): each opens a UAC prompt. Where a state can't be
 > produced on this machine, say so. Don't guess.

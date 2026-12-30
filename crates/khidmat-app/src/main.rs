@@ -4,7 +4,8 @@
 //! Flags: `--elevated <job.toml>` runs one helper job as admin and exits (no window); `--tray` starts without the
 //! window (Start with Windows); `--ui-state <name>` starts in a UI-SPEC state with sample data
 //! (`view::UiState::NAMES`; for the UI audit, in every build); `--dark` / `--light` force a theme; `--screen-at X,Y`
-//! opens on the screen holding that point (physical pixels; for testing on a second screen).
+//! opens on the screen holding that point (physical pixels; for testing on a second screen). The setup adds `--updated`
+//! or `--update-failed` when it starts Khidmat after an update (`crates/updater` reads them).
 slint::include_modules!();
 
 mod app;
@@ -70,14 +71,28 @@ fn main() -> Result<(), slint::PlatformError> {
             platform::instance::Start::Primary(l) => Some(l),
         }
     };
+    // The preview harness never updates. For the real app the setup may be about to replace this copy: it starts the new
+    // one, so exit.
+    let updates = if ui_state.is_some() {
+        None
+    } else {
+        match platform::updates::start(!has("--tray")) {
+            Some(started) => Some(started),
+            None => return Ok(()),
+        }
+    };
+    let open_window = updates.as_ref().map_or(!has("--tray"), |u| u.open_window);
     select_backend(scheme)?;
 
     // The real app: the controller probes the services and tools first, so the window opens on real rows.
     let ctl = ui_state.is_none().then(controller::Controller::new);
-    let model = match &ctl {
+    let mut model = match &ctl {
         Some(ctl) => ctl.initial_model(),
         None => view::sample(state),
     };
+    if let Some(updates) = &updates {
+        model.update = updates.view().clone();
+    }
     let app = app::App::new(model, scheme, ui_state.is_some());
     app::install(app.clone());
     if let Some(ctl) = ctl {
@@ -88,16 +103,38 @@ fn main() -> Result<(), slint::PlatformError> {
         listener.listen(|_args| {
             let _ = slint::invoke_from_event_loop(|| app::with(|a| a.show_main()));
         });
+        platform::events::on_close_request(|| {
+            let _ = slint::quit_event_loop();
+        });
     }
     app.start_tray();
-    if has("--tray") {
-        platform::efficiency::set_window_visible(false);
-    } else {
+    if open_window {
         app.show_main();
+    } else {
+        platform::efficiency::set_window_visible(false);
+    }
+    // This tells the setup that this version works, and the old one is deleted. Not at once: a timer without a delay
+    // fires before Slint makes the windows.
+    let waiting = std::rc::Rc::new(std::cell::RefCell::new(updates));
+    if waiting.borrow().is_some() {
+        let updates = waiting.clone();
+        slint::Timer::single_shot(std::time::Duration::from_secs(2), move || {
+            let Some(updates) = updates.take() else { return };
+            let updater = updates.run(|news| {
+                let _ = slint::invoke_from_event_loop(move || app::with(|a| a.update_changed(news)));
+            });
+            app::with(|a| a.set_updater(updater));
+        });
     }
     drop(app);
 
     slint::run_event_loop_until_quit()?;
+    // Shown until now, so it works: someone who quits within those 2 seconds must not get the old version back. The setup
+    // looks every 100 ms.
+    if let Some(updates) = waiting.take() {
+        updates.run(|_| ());
+        std::thread::sleep(std::time::Duration::from_millis(300));
+    }
     app::uninstall();
     Ok(())
 }

@@ -3,8 +3,8 @@
 // as `action(id, arg)`.
 import { Palette, ScrollView } from "std-widgets.slint";
 import { Theme, Icons, Icon } from "theme.slint";
-import { View, ServiceRow, ToolRow, DbRow, AddRow, Settings, Dialog, Home, DbPage, Labels } from "types.slint";
-import { Win, FocusRing, CardFrame, RowDivider, SectionHeader, Link, Button, IconButton, Switch, Status, ThinBar, MoreButton, DialogOverlay, TooltipLayer } from "controls.slint";
+import { View, ServiceRow, ToolRow, DbRow, AddRow, Settings, Update, Dialog, Home, DbPage, Labels } from "types.slint";
+import { Win, FocusRing, CardFrame, RowDivider, SectionHeader, Link, Button, IconButton, Switch, Status, ThinBar, MoreButton, UpdateButton, DialogOverlay, TooltipLayer } from "controls.slint";
 
 // A view's header: optional back button, title, secondary line, the right-side controls, and the reading bar.
 component Header inherits Rectangle {
@@ -458,6 +458,7 @@ export component MainWindow inherits Window {
     in property <[DbRow]> dbs;
     in property <[AddRow]> add-rows;
     in property <Settings> settings;
+    in property <Update> update;
     in property <Dialog> dialog;
     // The login dialog's fields: Rust fills them when it opens and reads them on Save.
     in-out property <string> login-user;
@@ -710,12 +711,6 @@ export component MainWindow inherits Window {
                     CardFrame {
                         VerticalLayout {
                             SettingRow {
-                                text: root.labels.stop-on-quit;
-                                on: root.settings.stop-on-quit;
-                                toggled(v) => { root.action("stop-on-quit", v ? "1" : "0"); }
-                            }
-                            RowDivider { }
-                            SettingRow {
                                 text: root.labels.start-with-windows;
                                 on: root.settings.start-with-windows;
                                 toggled(v) => { root.action("start-with-windows", v ? "1" : "0"); }
@@ -732,16 +727,55 @@ export component MainWindow inherits Window {
                     CardFrame {
                         VerticalLayout {
                             Rectangle {
-                                height: 60px;
-                                Text {
-                                    x: 16px;
-                                    text: root.labels.version;
-                                    font-size: 14px;
-                                    color: Theme.text;
-                                    vertical-alignment: center;
+                                height: max(60px, version-row.preferred-height);
+                                version-row := HorizontalLayout {
+                                    padding-top: 10px;
+                                    padding-bottom: 10px;
+                                    padding-left: 16px;
+                                    padding-right: 16px;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        alignment: center;
+                                        Text {
+                                            text: root.labels.version;
+                                            font-size: 14px;
+                                            color: Theme.text;
+                                        }
+                                        if root.update.result != "": Text {
+                                            text: root.update.result;
+                                            font-size: 12px;
+                                            color: Theme.text-secondary;
+                                            wrap: word-wrap;
+                                            accessible-live-region: polite;
+                                        }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        padding-left: 12px;
+                                        UpdateButton {
+                                            data: root.update;
+                                            dismiss: root.labels.dismiss;
+                                            act(a) => { root.action(a, ""); }
+                                        }
+                                    }
+                                    if root.update.available: VerticalLayout {
+                                        alignment: center;
+                                        padding-left: 8px;
+                                        Button {
+                                            text: root.labels.check-now;
+                                            enabled: !root.update.checking;
+                                            clicked => { root.action("update-check", ""); }
+                                        }
+                                    }
                                 }
                             }
                             RowDivider { }
+                            if root.update.available: SettingRow {
+                                text: root.labels.update-automatically;
+                                on: root.update.automatic;
+                                toggled(v) => { root.action("update-automatic", v ? "1" : "0"); }
+                            }
+                            if root.update.available: RowDivider { }
                             HorizontalLayout {
                                 padding-left: 16px;
                                 padding-right: 16px;

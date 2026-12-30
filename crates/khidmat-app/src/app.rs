@@ -2,7 +2,7 @@
 //! and the one seam for every user action: [`App::dispatch`]. On the `--ui-state` path, actions the shell doesn't
 //! own move the sample model instead, so every screen can be reached.
 
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::io::Write;
 use std::rc::Rc;
 use std::time::Duration;
@@ -13,6 +13,7 @@ use slint::winit_030::{EventResult, WinitWindowAccessor};
 use slint::{ComponentHandle, LogicalSize, ModelRc, PhysicalPosition, VecModel};
 
 use crate::controller::Controller;
+use crate::platform::updates::{self, Updater};
 use crate::view::{self, AddStep, DbState, DialogModel, HelperStep, Model, Page, SvcShown};
 use crate::{platform, MainWindow, Tray, Win};
 
@@ -53,6 +54,8 @@ pub struct App {
     shown_dialog: RefCell<Option<DialogModel>>,
     /// The real app's controller (absent on the `--ui-state` path).
     ctl: RefCell<Option<Rc<Controller>>>,
+    /// Set once the event loop runs (absent on the `--ui-state` path).
+    updater: OnceCell<Updater>,
 }
 
 impl App {
@@ -68,6 +71,7 @@ impl App {
             first_close_seen: Cell::new(seen),
             shown_dialog: RefCell::new(None),
             ctl: RefCell::new(None),
+            updater: OnceCell::new(),
         })
     }
 
@@ -77,6 +81,15 @@ impl App {
 
     pub fn ctl(&self) -> Option<Rc<Controller>> {
         self.ctl.borrow().clone()
+    }
+
+    pub fn set_updater(&self, updater: Updater) {
+        let _ = self.updater.set(updater);
+    }
+
+    pub fn update_changed(&self, news: updates::View) {
+        self.model.borrow_mut().set_update(news);
+        self.render();
     }
 
     /// Whether the window exists (open).
@@ -110,6 +123,9 @@ impl App {
             tray.set_tip(tip.into());
             tray.set_items(ModelRc::new(VecModel::from(items)));
             tray.set_stop_all_enabled(stop_all);
+            let (update, enabled) = view::tray_update(&m);
+            tray.set_update_text(update.into());
+            tray.set_update_enabled(enabled);
         }
     }
 
@@ -124,6 +140,7 @@ impl App {
         tray.on_open(|| with(|a| a.show_main()));
         tray.on_toggle(|id| with(|a| a.dispatch("toggle", id.as_str())));
         tray.on_stop_all(|| with(|a| a.dispatch("stop-all", "")));
+        tray.on_update_restart(|| with(|a| a.dispatch("update-restart", "")));
         tray.on_quit(|| with(|a| a.dispatch("quit", "")));
         *self.tray.borrow_mut() = Some(tray);
         self.render();
@@ -240,8 +257,9 @@ impl App {
     ///   `stop-all`. Tools: `tool-menu` (`<id>:<index>`) → `open-php-ini`, `open-php-folder`, `open-dbeaver-app`,
     ///   `uninstall`.
     /// - Databases: `refresh`, `start-server`, `db-dbeaver`, `db-copy`, `db-clear-login` (database).
-    /// - Add: `install` (id). Settings: `stop-on-quit`, `start-with-windows`, `windows-accent` (`1` | `0`),
-    ///   `open-log-folder`, `source`. Tray: `toggle`, `stop-all`, `quit`.
+    /// - Add: `install` (id). Settings: `start-with-windows`, `windows-accent` (`1` | `0`),
+    ///   `open-log-folder`, `source`. Tray: `toggle`, `stop-all`, `update-restart`, `quit`.
+    /// - Updates: `update-restart`, `update-check`, `update-dismiss`, `update-page`, `update-automatic` (`1` | `0`).
     pub fn dispatch(self: &Rc<Self>, id: &str, arg: &str) {
         log(&format!("Action: {id} {arg}"));
         {
@@ -362,8 +380,29 @@ impl App {
             self.sample_act(id, arg);
             return;
         }
+        if id.starts_with("update-") {
+            return self.update_act(id, arg);
+        }
         if let Some(ctl) = self.ctl() {
             ctl.act(self, id, arg);
+        }
+    }
+
+    fn update_act(&self, id: &str, arg: &str) {
+        let Some(updater) = self.updater.get() else { return };
+        let mut m = self.model.borrow_mut();
+        match id {
+            "update-restart" if !m.job_busy() => {
+                m.restarting = true;
+                updater.restart();
+            }
+            "update-check" => updater.check(),
+            "update-dismiss" => updater.dismiss(),
+            "update-automatic" => updater.set_automatic(arg == "1"),
+            "update-page" => {
+                platform::open_url(&view::release_url(&m.update));
+            }
+            _ => {}
         }
     }
 
@@ -605,9 +644,20 @@ impl App {
                     }
                 });
             }
-            "stop-on-quit" => m.settings.stop_on_quit = arg == "1",
             "start-with-windows" => m.settings.start_with_windows = arg == "1",
             "windows-accent" => m.settings.windows_accent = arg == "1",
+            "update-dismiss" => m.update.dismissed = true,
+            "update-automatic" => m.update.automatic = arg == "1",
+            "update-check" => {
+                m.update.check = updates::Check::Checking;
+                Self::later(1200, |m| {
+                    m.update.check = match m.update.banner {
+                        updates::Banner::None => updates::Check::UpToDate,
+                        updates::Banner::Failed(_) => updates::Check::Failed,
+                        _ => updates::Check::Idle,
+                    }
+                });
+            }
             "quit" => {
                 let _ = slint::quit_event_loop();
             }

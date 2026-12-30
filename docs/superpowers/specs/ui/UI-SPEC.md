@@ -207,10 +207,42 @@ indeterminate bar under the row and the current step:
 
 **Header:** back, title `Settings`.
 
-- Switch `Stop all services when Khidmat quits` — on by default (D2).
-- Switch `Start Khidmat with Windows, in the tray` — off by default.
+- Switch `Start Khidmat with Windows, in the tray` — off by default. (2026-12-30: the switch above it, for stopping the
+  services on quit, is gone; D2.)
 - Switch `Use the Windows accent colour` — off by default (D18; added 2026-12-14). Takes effect at once.
-- Section `About`: `Khidmat {version}`; links `Open log folder`, `Source on GitHub`.
+- Section `About` (2026-12-30: rows 1 and 2 changed for [auto-update](../2026-12-30-auto-update.md); the mock doesn't show
+  them):
+  1. `Khidmat {version}` with the check's result under it (secondary text, none when there is nothing to say). On the right,
+     the **update button** while there is news, then `Check now` (secondary button, disabled during a check).
+  2. Switch `Update automatically`, on by default.
+  3. Links `Open log folder`, `Source on GitHub`.
+
+  A copy that can't update itself (not installed by the setup, or built without keys) has no `Check now` and no row 2.
+
+**The check's result**
+
+| When | Text |
+|---|---|
+| Checking | `Checking for updates…` |
+| Nothing newer | `You have the latest version.` |
+| Check now or Try again failed | `Couldn't check for updates on GitHub.` (a failed automatic check says nothing) |
+| An update is ready | `{new} is ready and will be installed the next time Khidmat starts.` |
+| It didn't install | `The update to {new} didn't install.` |
+| This copy can't update itself | `This copy doesn't update itself.` |
+
+**The update button** is an icon button; its accessible name and tooltip are the panel's title. A click opens the
+**panel**, drawn like the `⋯` menu's popup, under the button (above it when there is no room). Esc or a click outside only
+closes the panel. Its cross (accessible name and tooltip `Dismiss`) also hides the button for that version.
+
+| News | Icon | Title | Text | Buttons |
+|---|---|---|---|---|
+| Ready | down arrow, accent | `Khidmat {new} is ready` | `It will be installed the next time Khidmat starts.` | `Restart now` (accent), `What's new` |
+| Updated | check mark, success colour | `Khidmat was updated to {version}` | none | `What's new` |
+| Failed | exclamation mark in a circle, error colour | `Khidmat {new} didn't install` | `You still have Khidmat {version}.`, or `Couldn't check for updates on GitHub.` after a failed Try again | `Try again` (accent; `Checking…`, disabled, during a check), `Download` |
+
+- `What's new` and `Download` open that version's release page.
+- `Restart now` is disabled while a helper job runs. Once it is pressed, `Install`, `Set up` and `Uninstall…` are disabled
+  as during a job, until Khidmat closes or the update turns out not to start.
 
 ## Tray
 
@@ -218,6 +250,7 @@ indeterminate bar under the row and the current step:
 - Tooltip: `Khidmat · nothing running` / `Khidmat · {n} running`.
 - Left click: open the window.
 - Menu:
+  - only when an update is ready: `Restart to update to {new}`, then a separator; disabled as `Restart now` is (2026-12-30)
   - one item per set-up service: `Start {name}` / `Stop {name}`; `{name} (starting…)` / `{name} (stopping…)` disabled
     while it changes; not-set-up services are left out
   - separator (only when at least one service is listed above; 2026-12-14, UI audit n5)
@@ -225,8 +258,8 @@ indeterminate bar under the row and the current step:
   - `Open Khidmat`
   - separator
   - `Quit`
-- Quit with Stop on quit on and services running: no dialog; tooltip shows `Khidmat · stopping services…`, then exits
-  (A9).
+- Quit: no dialog; Khidmat exits at once and running services keep running (A9; 2026-12-30: was a "stopping services"
+  tooltip while they stopped; D2).
 
 ## Not in the app (decided; don't add)
 
