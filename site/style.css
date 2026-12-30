@@ -92,7 +92,7 @@ code{font:.94em/1.4 Consolas,monospace}
 
 /* Windows' own list of services */
 .svc{height:auto}
-.svc table{width:100%;border-collapse:collapse;font-size:calc(13*var(--u));background:#fff}
+.svc table{width:100%;border-collapse:collapse;font-size:max(12px,calc(13*var(--u)));background:#fff}
 .svc th{font-weight:400;text-align:left;color:#444;border-bottom:1px solid #ddd;border-right:1px solid #e5e5e5}
 .svc th,.svc td{padding:calc(7*var(--u)) calc(12*var(--u));height:calc(35*var(--u))}
 .svc td{color:#6b6b6b}

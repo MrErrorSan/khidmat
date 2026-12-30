@@ -9,7 +9,7 @@
   <em>Khidmat</em> (خدمت) is Urdu for "service".
 </p>
 
-> **Status: in development.** No release yet; the first test build will be 0.0.1. The design is final: see
+> **Status: in development.** The first test build, 0.0.1, is out. The design is final: see
 > [the spec](docs/superpowers/specs/2026-12-14-khidmat.md) and [the UI spec](docs/superpowers/specs/ui/UI-SPEC.md).
 
 ## What it does
@@ -47,7 +47,7 @@ After that, every switch works without a prompt.
 
 ## Install
 
-Releases will be on the [Releases page](https://github.com/MrErrorSan/khidmat/releases) as
+Releases are on the [Releases page](https://github.com/MrErrorSan/khidmat/releases) as
 `Khidmat-Setup-<version>.exe`, with `SHA256SUMS.txt`. The setup installs for your user only
 (`%LOCALAPPDATA%\Programs\Khidmat`) and asks for no admin rights.
 
