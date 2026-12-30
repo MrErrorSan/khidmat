@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en" data-variant="b">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Khidmat UI mock B: a Databases button on what runs</title>
+<style>
+/* Tokens: crates/khidmat-app/ui/theme.slint, unchanged. */
+:root{--window-bg:#f3f3f3;--layer-bg:#f9f9f9;--card-bg:#fdfdfd;--card-bg-secondary:#f6f6f6;--card-stroke:#e5e5e5;--divider:#00000012;--control-stroke:#0000001f;--menu-bg:#f9f9f9;--frame-stroke:#00000024;--text:#1b1b1b;--text-secondary:#616161;--text-disabled:#0000005c;--subtle-hover:#0000000a;--subtle-pressed:#00000012;--accent:#7d3c8f;--on-accent:#fff;--error-fg:#c42b1c;--success-fg:#0f7b0f;--focus-outer:#000000e6;--focus-inner:#fff;--page:#dcdcde;--page-text:#1f1f22;--page-soft:#4e4e55;--taskbar:#e8e8ea;color-scheme:light}
+:root[data-theme=dark]{--window-bg:#202020;--layer-bg:#282828;--card-bg:#2d2d2d;--card-bg-secondary:#282828;--card-stroke:#1c1c1c;--divider:#ffffff15;--control-stroke:#ffffff1f;--menu-bg:#2c2c2c;--frame-stroke:#ffffff26;--text:#fff;--text-secondary:#c5c5c5;--text-disabled:#ffffff5d;--subtle-hover:#ffffff0f;--subtle-pressed:#ffffff17;--accent:#d2a4e2;--on-accent:#000;--error-fg:#ff99a4;--success-fg:#6ccb5f;--focus-outer:#fff;--focus-inner:#000000b3;--page:#101012;--page-text:#ececef;--page-soft:#b3b3ba;--taskbar:#1b1b1d;color-scheme:dark}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--page);color:var(--page-text);font:14px/20px "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
+button,input,select{font:inherit;color:inherit}
+button{border:0;background:none;padding:0;cursor:pointer}
+button:disabled{cursor:default}
+svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.25;stroke-linecap:round;stroke-linejoin:round;display:block}
+
+/* The window. The caption bar is Windows' own; the app draws only .client. */
+.win{width:442px;border:1px solid var(--frame-stroke);border-radius:8px;overflow:hidden;background:var(--window-bg);color:var(--text);text-align:left}
+.win.min{width:402px}
+.tb{height:32px;display:flex;align-items:center;font-size:12px;line-height:16px}
+.tb img{width:16px;height:16px;margin:0 16px}
+.tb i{margin-left:auto}
+.tb svg{width:46px;height:32px;fill:none;stroke:currentColor;stroke-width:1}
+.client{position:relative;height:560px;display:flex;flex-direction:column;overflow:hidden}
+.min .client{height:420px}
+.hd{flex:none;display:flex;align-items:center;gap:8px;padding:8px 16px 14px;position:relative}
+.hd.back{padding-left:8px}
+.hd .t{flex:1;min-width:0}
+.hd h2{margin:0;font-size:20px;line-height:28px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sub{font-size:12px;line-height:16px;color:var(--text-secondary)}
+.body{flex:1;overflow-y:auto;padding:0 16px 16px;scrollbar-width:thin;scrollbar-color:var(--text-disabled) transparent}
+h3{margin:0;font-size:14px;line-height:19px;font-weight:600;padding:20px 0 8px}
+h3.first{padding-top:2px}
+.card{background:var(--card-bg);border:1px solid var(--card-stroke);border-radius:4px}
+.row+.row{border-top:1px solid var(--divider)}
+.row{position:relative;min-height:60px;display:flex;flex-direction:column;justify-content:center;padding:9px 7px 9px 15px}
+.l{display:flex;align-items:center;gap:12px}
+.tx{flex:1;min-width:0}
+.nm{line-height:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ln{font-size:12px;line-height:16px;color:var(--text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wrap .ln,.wrap .nm{white-space:normal}
+.ok{color:var(--success-fg)}.busy{color:var(--accent)}.bad{color:var(--error-fg)}
+.er{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 6px;font-size:12px;line-height:16px;color:var(--error-fg);padding-top:5px;margin-left:32px;padding-right:8px}
+.er .lk{color:inherit;border-color:currentColor}
+.ctl{display:flex;align-items:center;gap:4px;flex:none;position:relative;z-index:1}
+.lk{font-size:inherit;line-height:inherit;border-bottom:1px solid var(--accent);color:var(--text);white-space:nowrap}
+.btn{height:32px;padding:0 12px;border-radius:4px;border:1px solid var(--control-stroke);background:var(--card-bg);white-space:nowrap;flex:none}
+.btn:hover{background:var(--card-bg-secondary)}
+.btn.s{height:28px;padding:0 10px}
+.btn.a{background:var(--accent);color:var(--on-accent);border-color:transparent}
+.btn.a:hover{background:color-mix(in srgb,var(--accent),#fff 8%)}
+.btn:disabled{pointer-events:none;color:var(--text-disabled);background:var(--card-bg)}
+.btn.a:disabled{color:var(--text-secondary);background:var(--subtle-pressed)}
+.ib{width:32px;height:32px;border-radius:4px;display:grid;place-items:center;color:var(--text-secondary);flex:none}
+.ib:hover,.ib[aria-expanded=true]{background:var(--subtle-hover);color:var(--text)}
+.ib.busy{color:var(--accent)}.ib.bad{color:var(--error-fg)}.ib .dots{fill:currentColor}
+.hd h2:only-child{margin-top:-3px}
+.ib.done{color:var(--success-fg)}
+.sw{width:40px;height:20px;border-radius:10px;border:1px solid var(--text-secondary);position:relative;flex:none}
+.sw::after{content:"";position:absolute;left:3px;top:3px;width:12px;height:12px;border-radius:6px;background:var(--text-secondary);transition:left .12s ease-out}
+.sw:hover:enabled{background:var(--subtle-hover)}
+.sw[aria-checked=true]{background:var(--accent);border-color:var(--accent)}
+.sw[aria-checked=true]::after{left:23px;background:var(--on-accent)}
+.sw:disabled{border-color:var(--text-disabled)}.sw:disabled::after{background:var(--text-disabled)}
+.sw[aria-checked=true]:disabled{background:var(--text-disabled);border-color:transparent}.sw[aria-checked=true]:disabled::after{background:var(--card-bg)}
+.ctl .sw,.ctl .btn{margin-right:4px}
+.bar{position:absolute;left:0;right:0;bottom:-1px;height:2px;overflow:hidden;background:var(--divider)}
+.row .bar,.sc .bar{left:16px;right:16px;bottom:0}
+.bar::after{content:"";position:absolute;inset:0 70% 0 0;background:var(--accent);animation:b 1.6s linear infinite}
+@keyframes b{from{transform:translateX(-100%)}to{transform:translateX(334%)}}
+@media (prefers-reduced-motion:reduce){.bar::after{animation:none;transform:translateX(110%)}.sw::after{transition:none}}
+.why{display:inline-flex;flex:none}
+.hit{position:absolute;inset:0;border-radius:3px}
+.hit:hover{background:var(--subtle-hover)}
+.hit:focus-visible{outline-offset:-3px}
+.win :focus-visible{outline:2px solid var(--focus-outer);outline-offset:1px}
+.tool{min-height:44px;padding-top:5px;padding-bottom:5px}
+.tool .tx,.quiet .tx{display:flex;align-items:baseline;gap:8px}
+.tool .nm,.quiet .nm{flex:none}
+.msg{padding:15px}
+.msg .btn{margin-top:12px}
+.login{display:flex;align-items:baseline;gap:8px;font-size:12px;line-height:16px;color:var(--text-secondary);padding:2px 0 8px}
+.links{display:flex;gap:20px;padding:19px 15px;border-top:1px solid var(--divider)}
+.menu,.pop,.tip{position:absolute;z-index:5;background:var(--menu-bg);border:1px solid var(--frame-stroke)}
+.menu{width:208px;padding:4px;border-radius:8px}
+.menu button{display:block;width:100%;height:32px;padding:0 11px;text-align:left;border-radius:4px}
+.menu button:hover,.menu button:focus{background:var(--subtle-hover)}
+.menu button:focus-visible{outline-offset:-2px}
+.menu button[aria-disabled=true]{color:var(--text-disabled);cursor:default}
+.menu hr,.tray hr{height:1px;border:0;background:var(--divider);margin:4px 0}
+.pop{width:304px;border-radius:8px;padding:7px 7px 15px 15px}
+.pop .top{display:flex;align-items:center;gap:8px;font-weight:600}.pop .top span{flex:1}
+.pop p{margin:0;padding:0 8px 0 28px;font-size:12px;line-height:16px;color:var(--text-secondary)}
+.pop .bs{display:flex;gap:8px;padding:12px 0 0 28px}
+.tip{padding:5px 7px;border-radius:4px;font-size:12px;line-height:16px;pointer-events:none;white-space:nowrap;z-index:6}
+.dim{position:absolute;inset:0;background:#0006;display:grid;place-items:center;z-index:4;padding:16px}
+.dlg{width:100%;max-width:420px;background:var(--layer-bg);border:1px solid var(--card-stroke);border-radius:8px;overflow:hidden}
+.dlg .in{padding:20px;display:grid;gap:10px}
+.dlg h2{margin:0;font-size:20px;line-height:28px;font-weight:600}.dlg p{margin:0}
+.dlg label{display:grid;gap:4px}
+.dlg .pw{display:flex;gap:4px;align-items:end}.dlg .pw label{flex:1}
+.dlg input{height:32px;width:100%;border:1px solid var(--control-stroke);border-bottom-color:var(--text-secondary);border-radius:4px;background:var(--card-bg);padding:0 10px}
+.dlg input:focus{outline:0;border-bottom:2px solid var(--accent)}
+.dlg .ft{display:flex;gap:8px;padding:16px 20px;background:var(--card-bg-secondary);border-top:1px solid var(--card-stroke)}
+.dlg .ft .btn{flex:1}
+/* Variant B: one card per service, 4 px apart. Every card is one height, so a switch never moves the next one. */
+.sc{position:relative;padding:7px 7px 7px 15px;min-height:54px;display:flex;flex-direction:column;justify-content:center}
+.sc+.sc{margin-top:4px}
+.ctl .go{margin-right:8px}
+.nm .i{display:inline-block;width:14px;height:14px;margin-left:2px;vertical-align:-2px;color:var(--text-secondary)}
+.on .nm{font-weight:600}.on>.l>svg{color:var(--accent)}.off>.l>svg,.tool>.l>svg{color:var(--text-secondary)}
+.sc .er{padding:0;margin:0;gap:0 6px}
+/* The tray menu is Windows' own (HMENU); this is a likeness. */
+.trayw{width:442px;height:300px;position:relative;background:#7f8a99;border-radius:8px;overflow:hidden;color:#1b1b1b}
+:root[data-theme=dark] .trayw{background:#37404d}
+.trayw .bar2{position:absolute;inset:auto 0 0;height:48px;background:var(--taskbar)}
+.trayw .bar2 img{position:absolute;right:150px;top:16px;width:16px}
+.trayw .bar2 b{position:absolute;right:145px;top:25px;width:11px;height:11px;border-radius:50%;background:var(--success-fg);border:1px solid var(--taskbar)}
+.trayw .bar2 b.no{background:var(--text-secondary)}
+.trayw .clk{position:absolute;right:16px;top:8px;font-size:12px;line-height:16px;text-align:right;color:var(--page-text)}
+.tray{position:absolute;right:158px;bottom:26px;width:214px;background:#f9f9f9;border:1px solid #00000030;padding:4px 0;font:12px/16px "Segoe UI",sans-serif;border-radius:8px}
+.tray div{padding:3px 12px 4px 32px}.tray .g{color:#0000005c}.tray hr{background:#0000001a;margin:3px 0}
+.ttip{position:absolute;right:20px;bottom:56px;background:#f9f9f9;border:1px solid #00000030;border-radius:4px;padding:4px 8px;font:12px/16px "Segoe UI",sans-serif}
+/* The page around the windows (not the app). */
+.pg{max-width:1420px;margin:0 auto;padding:28px 24px 64px}
+.pg h1{font-size:24px;line-height:32px;font-weight:600;margin:0 0 6px}
+.pg .lead{max-width:760px;margin:0 0 18px;color:var(--page-soft);font-size:15px;line-height:22px}
+.pg .lead a,.pg nav a,.note a{color:inherit}
+.tools{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;margin-bottom:20px}
+.tools label{display:flex;gap:8px;align-items:center}
+.tools select{height:32px;padding:0 8px;border:1px solid var(--frame-stroke);border-radius:4px;background:var(--card-bg);color:var(--text)}
+.pg :focus-visible{outline:2px solid var(--focus-outer);outline-offset:2px}
+.live{display:flex;flex-wrap:wrap;gap:36px;align-items:flex-start}
+.note{max-width:520px;flex:1 1 320px}.note h2{font-size:16px;line-height:22px;margin:0 0 8px}.note ul{margin:0 0 20px;padding-left:18px}.note li{margin-bottom:7px}
+.gal{display:flex;flex-wrap:wrap;gap:32px 28px;align-items:flex-start}
+.pg>h2{font-size:18px;line-height:24px;margin:44px 0 16px}
+figure{margin:0}figcaption{padding:0 0 8px;font-weight:600}
+figcaption span{font-weight:400;color:var(--page-soft)}
+.pg .win,.pg .trayw{zoom:var(--k,1)}
+@media (max-width:599px){.pg{padding-left:16px;padding-right:16px}}
+body.bare{background:transparent;overflow:hidden}
+</style>
+</head>
+<body>
+<div class="pg">
+<h1>Khidmat UI mock B: a Databases button on what runs</h1>
+<p class="lead">The title says how many services run, and each one that runs has a Databases button. Every service card is the same height, so nothing moves when you flip a switch. <a href="index.html">Compare with the app today</a>.</p>
+<div class="tools"><label>Theme <select id="theme"><option value="auto">Windows</option><option value="light">Light</option><option value="dark">Dark</option></select></label><label>Size <select id="size"><option value="full">440 × 560</option><option value="min">400 × 420 (minimum)</option></select></label><label>State <select id="state"></select></label></div>
+<div class="live"><div id="live"></div><div class="note"><h2>Try it</h2><p>Every control works: flip a switch, open ⋯, press Set up. Up and Down move in a menu, Esc goes back.</p><h2>Clicks to a project’s URL</h2><p>Two: open the databases, then press copy on the row. It is three today. ⋯ has <b>Copy server URL</b>, which leads to the server and not to a project’s database.</p><h2>What to look at</h2><ul><li><b>The title is the answer.</b> “1 running” replaces a second “Khidmat” under the title bar.</li><li><b>Databases is a visible button.</b> It is there only while the service runs. For a stopped one it is in ⋯.</li><li><b>Nothing moves.</b> Flip three switches in a row without chasing them.</li><li><b>It all fits at 400 × 420,</b> also with three running.</li><li><b>An error replaces the second line</b> and says what to do.</li><li><b>An update shows its button in the row.</b> No icon and panel to open first.</li></ul><p>Reasons, source lines and every difference from UI-SPEC are in <a href="AUDIT.md">AUDIT.md</a>.</p></div></div>
+<h2>Every state</h2><div class="gal" id="gal"></div>
+<h2>At the smallest window</h2><div class="gal" id="gmin"></div>
+<h2>Tray</h2><div class="gal" id="gtray"></div>
+</div>
+<script>
+const V=document.documentElement.dataset.variant,Q=new URLSearchParams(location.search);
+/* theme.slint's Icons; `server` and `copy` are new. */
+const P={database:"M4.5 5.5a5.5 2.5 0 1 0 11 0a5.5 2.5 0 1 0 -11 0M4.5 5.5v9c0 1.4 2.5 2.5 5.5 2.5s5.5-1.1 5.5-2.5v-9M4.5 10c0 1.4 2.5 2.5 5.5 2.5s5.5-1.1 5.5-2.5",
+server:"M5 3.5h10a1.5 1.5 0 0 1 1.5 1.5v3a1.5 1.5 0 0 1 -1.5 1.5h-10a1.5 1.5 0 0 1 -1.5 -1.5v-3a1.5 1.5 0 0 1 1.5 -1.5zM5 10.5h10a1.5 1.5 0 0 1 1.5 1.5v3a1.5 1.5 0 0 1 -1.5 1.5h-10a1.5 1.5 0 0 1 -1.5 -1.5v-3a1.5 1.5 0 0 1 1.5 -1.5zM6.5 6.5h1.5M6.5 13.5h1.5",
+bolt:"M11.2 2.5L4.8 11h5l-1 6.5l6.4 -8.5h-5z",code:"M7 6l-4 4l4 4M13 6l4 4l-4 4M11 4.5l-2 11",
+table:"M4.5 4h11a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1 -1.5 1.5h-11a1.5 1.5 0 0 1 -1.5 -1.5v-9a1.5 1.5 0 0 1 1.5 -1.5zM3 8h14M3 12h14M8 8v8",
+plus:"M10 4.5v11M4.5 10h11",gear:"M7.6 10a2.4 2.4 0 1 0 4.8 0a2.4 2.4 0 1 0 -4.8 0M8.6 2.8h2.8l.4 2l1.5 .9l1.9 -.7l1.4 2.4l-1.5 1.3v1.8l1.5 1.3l-1.4 2.4l-1.9 -.7l-1.5 .9l-.4 2H8.6l-.4 -2l-1.5 -.9l-1.9 .7l-1.4 -2.4l1.5 -1.3V9.1L3.4 7.8l1.4 -2.4l1.9 .7l1.5 -.9z",
+left:"M12 5l-5 5l5 5",right:"M8 6l4 4l-4 4",refresh:"M15.5 10a5.5 5.5 0 1 1 -1.7 -4M15.5 3.5V7H12",
+eye:"M2.5 10S5.3 5 10 5s7.5 5 7.5 5s-2.8 5 -7.5 5s-7.5 -5 -7.5 -5zM7.8 10a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0",
+check:"M5 10.5l3.2 3.2L15 6.8",download:"M10 3.5v9M6.4 9l3.6 3.6l3.6 -3.6M4 16.2h12",alert:"M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0M10 6.4v4.2M10 13.4v.1",close:"M5.5 5.5l9 9M14.5 5.5l-9 9",
+more:"M4.4 10a.6 .6 0 1 0 1.2 0a.6 .6 0 1 0 -1.2 0M9.4 10a.6 .6 0 1 0 1.2 0a.6 .6 0 1 0 -1.2 0M14.4 10a.6 .6 0 1 0 1.2 0a.6 .6 0 1 0 -1.2 0",
+copy:"M8.5 7h6a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1 -1.5 1.5h-6a1.5 1.5 0 0 1 -1.5 -1.5v-6a1.5 1.5 0 0 1 1.5 -1.5zM13 7V5.5a1.5 1.5 0 0 0 -1.5 -1.5h-6a1.5 1.5 0 0 0 -1.5 1.5v6a1.5 1.5 0 0 0 1.5 1.5H7"};
+const I=n=>`<svg class="i ${n==='more'?'dots':''}" viewBox="0 0 20 20" aria-hidden="true"><path d="${P[n]}"/></svg>`;
+const S={pg:{n:'PostgreSQL 18',i:'database',v:'18.7',p:5432,u:'postgres',d:'C:\\Program Files\\PostgreSQL\\18\\data',proc:'postgres.exe'},my:{n:'MySQL 8.4',i:'server',v:'8.4.9',p:3306,u:'root',d:'C:\\ProgramData\\Khidmat\\mysql\\data',proc:'mysqld.exe'},re:{n:'Redis (Memurai)',i:'bolt',v:'4.1.2',p:6379}};
+const T={php:{n:'PHP 8.4',i:'code',l:'8.4.28 · Composer 2.9.2',m:['Open php.ini','Open PHP folder','-','Uninstall…']},db:{n:'DBeaver',i:'table',l:'26.3.0',m:['Open DBeaver','-','Uninstall…']}};
+const D={my:[['laravel_app','640 KB · No changes seen yet'],['shop_local','48 MB · Changed 5 min ago'],['wordpress','22 MB · Changed 3 d ago']],
+pg:[['blog_dev','Owner postgres · 84 MB · Changed 2 h ago'],['inventory_2026_embeddings_backup','Owner postgres · 312 MB · Changed 2026-10-02'],['clients_old','!Login failed for clients',1],['postgres','Owner postgres · 7 MB · Changed 14 d ago'],['shop_test','Owner shop · 9 MB · No changes seen yet · Login shop',1]],
+re:[['db0','1284 keys'],['db1','1 key']]};
+const A=[['pg','PostgreSQL 18','With pgvector. Port 5432.'],['my','MySQL 8.4 LTS','Port 3306.'],['re','Redis (Memurai)','Redis-compatible. Port 6379. The free edition stops every 10 days; start it again here.'],['php','PHP 8.4','With Composer and the common extensions.'],['db','DBeaver Community','Database client for PostgreSQL and MySQL.']];
+const base=(a,b,c,x={})=>({page:'home',sv:{pg:a,my:b,re:c},tl:['php','db'],db:{id:'my',st:'list'},step:{},aerr:{},inst:null,up:0,set:{win:0,acc:0,auto:1},...x});
+const off={s:'off'},run={s:'run'};
+/* key: [caption, model, what to look at] */
+const ST={
+off:['All off',()=>base({...off},{...off},{...off})],
+one:['One running',()=>base({...run},{...off},{...off})],
+three:['Three running',()=>base({...run},{...run},{...run})],
+busy:['Starting and stopping',()=>base({s:'starting'},{s:'stopping'},{...off})],
+setup:['Not set up, and already running',()=>base({...off},{s:'setup',live:1},{...off})],
+helper:['Setting one up',()=>base({...run},{s:'setup'},{s:'helper',h:'Setting up…'})],
+error:['Errors',()=>base({s:'err',e:'port'},{s:'err',e:'time'},{s:'err',e:'denied'})],
+empty:['Nothing installed',()=>base(null,null,null,{tl:[]})],
+menu:['A ⋯ menu, running',()=>base({...run},{...off},{...off},{open:'sv:pg'})],
+menuoff:['A ⋯ menu, stopped',()=>base({...run},{...off},{...off},{open:'sv:my',tip:'.menu [aria-disabled]'})],
+stoptip:['Why Stop all is off',()=>base({...off},{s:'setup',live:1},{...off},{tip:'.hd .why'})],
+dbs:['Databases, server running',()=>base({...off},{...run},{...off},{page:'dbs'})],
+dbspg:['Databases, longer list',()=>base({...run},{...off},{...off},{page:'dbs',db:{id:'pg',st:'list'}})],
+dbcopied:['Databases, URL copied',()=>base({...off},{...run},{...off},{page:'dbs',cp:'d:shop_local'})],
+dbsread:['Databases, reading',()=>base({...off},{...off},{...run},{page:'dbs',db:{id:'re',st:'list',rd:1}})],
+dbsoff:['Databases, server stopped',()=>base({...off},{...off},{...off},{page:'dbs',db:{id:'my',st:'off'}})],
+dbsempty:['Databases, none yet',()=>base({...off},{...run},{...off},{page:'dbs',db:{id:'my',st:'none'}})],
+dbslogin:['Databases, login refused',()=>base({...off},{...run},{...off},{page:'dbs',db:{id:'my',st:'login'}})],
+add:['Add',()=>base({...off},null,null,{page:'add',tl:['db']})],
+adding:['Add, installing',()=>base(null,null,null,{page:'add',tl:['db'],step:{pg:'Installing Visual Studio Build Tools (once, about 3 GB)…'}})],
+adderr:['Add, errors',()=>base({...off},null,null,{page:'add',tl:['db'],aerr:{my:"Permission wasn't given.",re:'Windows Package Manager (winget) is missing. Install "App Installer" from the Microsoft Store.',php:"Couldn't install. MSI exited with code 1603 (fatal error during installation)."}})],
+settings:['Settings',()=>base({...off},{...off},{...off},{page:'set'})],
+update:['Settings, update ready',()=>base({...off},{...off},{...off},{page:'set',up:1})],
+updfail:["Settings, update didn't install",()=>base({...off},{...off},{...off},{page:'set',up:3})],
+dset:['Set up dialog (new)',()=>base({...off},{s:'setup',live:1},{...off},{dlg:{k:'set',id:'my'}})],
+duni:['Uninstall dialog',()=>base({...run},{...off},{...off},{dlg:{k:'un',id:'pg'}})],
+dlog:['Login dialog',()=>base({...off},{...run},{...off},{page:'dbs',dlg:{k:'login',n:'shop_local',e:1}})]};
+if(V==='a')ST.updpanel=['Settings, update panel open',()=>base({...off},{...off},{...off},{page:'set',up:1,open:'up:'})];
+const word={run:['Running','ok'],off:['Stopped',''],starting:['Starting…','busy'],stopping:['Stopping…','busy'],err:['Error','bad']};
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+class Win{
+ constructor(el,key,min){this.el=el;this.min=min;el.className='win'+(min?' min':'');el.onclick=e=>this.click(e);el.onkeydown=e=>this.key(e);
+  el.onmouseover=e=>{const b=e.target.closest('[data-tip]');this.tip(b)};el.onmouseleave=()=>this.tip();el.onfocusin=e=>{if(e.target.closest(".menu"))this.tip(e.target.closest("[data-tip]"))};this.load(key)}
+ load(key){this.tk=(this.tk||0)+1;this.m=ST[key][1]();this.draw()}
+ later(ms,f){const t=this.tk;setTimeout(()=>{if(t===this.tk){f(this.m);this.draw()}},ms)}
+ job(){return Object.keys(this.m.step).length>0||Object.values(this.m.sv).some(s=>s&&s.s==='helper')}
+ count(){const v=Object.values(this.m.sv).filter(Boolean),n=v.filter(s=>s.s==='run'||s.live).length;return n?n+' running':v.some(s=>s.s==='starting')?'Starting…':'Nothing running'}
+ sw(id,on,dis,l,act='toggle'){return `<button class="sw" role="switch" aria-checked="${!!on}" ${dis?'disabled':''} aria-label="${esc(l)}" data-a="${act}" data-v="${id}"></button>`}
+ /* A disabled button keeps its reason: the wrapper gets the hover, as TipSource does in Slint. */
+ btn(cls,a,v,t,why){return `<span class="why" ${why&&why!==' '?`data-tip="${esc(why)}"`:''}><button class="btn ${cls}" data-a="${a}" data-v="${v}" ${why?'disabled':''} ${why&&why!==' '?`aria-description="${esc(why)}"`:''}>${t}</button></span>`}
+ more(k,n){return `<button class="ib" aria-label="More for ${esc(n)}" aria-haspopup="menu" data-a="menu" data-v="${k}">${I('more')}</button>`}
+ err(s,d){return s.e==='port'?`Another program (${d.proc}) is using port ${d.p}. Stop it, then try again.`:{time:"It didn't start in time. Try again.",denied:"Khidmat can't control this service yet. Use Set\u00a0up."}[s.e]||'It stopped with an error.'}
+ row(id){const s=this.m.sv[id],d=S[id],den=s.e==='denied',set=s.s==='setup'||den,hp=s.s==='helper',job=this.job(),on=s.s==='run'||s.s==='starting',mid=s.s==='starting'||s.s==='stopping',cp=this.m.cp===id;
+  const w=word[s.s],vp=V==='a'?`${d.v} · port ${d.p}`:`port ${d.p}`;
+  const line=hp?s.h:s.s==='setup'?(s.live?'<span class="ok">Running</span> · not set up yet':'Installed · not set up yet'):cp?'Copied':`<span class="${w[1]}">${w[0]}</span> · ${vp}`;
+  const right=(set?this.btn('a s','setup',id,'Set up',job&&'One install at a time'):hp?'':this.sw(id,on,mid,d.n))+(hp?'':this.more('sv:'+id,d.n));
+  const bar=hp||mid?'<div class="bar"></div>':'',det=`<button class="lk" data-a="noop">Details</button>`,e=s.s==='err'?this.err(s,d):'';
+  if(V==='a'){const opens=!set&&!hp;
+   return `<div class="row ${on||s.live?'on':'off'}">${opens?`<button class="hit" aria-label="${d.n}, open databases" data-a="dbs" data-v="${id}"></button>`:''}<div class="l">${I(d.i)}<div class="tx"><div class="nm">${d.n}${opens?I('right'):''}</div><div class="ln">${line}</div></div><div class="ctl">${right}</div></div>${e?`<div class="er"><span>${e}</span>${det}</div>`:''}${bar}</div>`}
+  return `<div class="card sc ${on||s.live?'on':'off'} ${s.e?'wrap':''}" data-sc="${id}"><div class="l">${I(d.i)}<div class="tx"><div class="nm">${d.n}</div>${e?`<div class="er"><span>${e}</span>${det}</div>`:`<div class="ln">${line}</div>`}</div><div class="ctl">${s.s==='run'?`<button class="btn s go" data-a="dbs" data-v="${id}" aria-label="${d.n}, databases">Databases</button>`:''}${right}</div></div>${bar}</div>`}
+ home(){const m=this.m,ids=Object.keys(S).filter(i=>m.sv[i]),busy=ids.some(i=>['run','starting'].includes(m.sv[i].s)),c=this.count();
+  const rows=ids.map(i=>this.row(i)).join('');
+  const none=`<div class="card msg"><div>No services yet.</div><div class="sub">Add PostgreSQL, MySQL or Redis to get started.</div><button class="btn a" data-a="nav" data-v="add">Add services and tools</button></div>`;
+  const tools=m.tl.length?`<h3>Tools</h3><div class="card">${m.tl.map(t=>`<div class="row tool"><div class="l">${I(T[t].i)}<div class="tx"><div class="nm">${T[t].n}</div><div class="ln">${T[t].l}</div></div><div class="ctl" >${this.more('tl:'+t,T[t].n)}</div></div></div>`).join('')}</div>`:'';
+  return `<div class="hd"><div class="t">${V==='a'?`<h2>Khidmat</h2><div class="sub" aria-live="polite">${c}</div>`:`<h2 aria-live="polite">${c}</h2>`}</div>${this.btn('','stopall','','Stop all',!busy&&(ids.filter(i=>m.sv[i].live).map(i=>`Set up ${S[i].n} to stop it here`)[0]||' '))}<button class="ib" aria-label="Add services and tools" data-tip="Add services and tools" data-a="nav" data-v="add">${I('plus')}</button><button class="ib" aria-label="Settings" data-a="nav" data-v="set">${I('gear')}</button></div><div class="body">${V==='a'?'<h3 class="first">Services</h3>':''}${ids.length?(V==='a'?`<div class="card">${rows}</div>`:rows):none}${tools}</div>`}
+ head(t,sub,right='',rd){return `<div class="hd back"><button class="ib" aria-label="Back" data-a="nav" data-v="home">${I('left')}</button><div class="t"><h2>${t}</h2>${sub?`<div class="sub">${sub}</div>`:''}</div>${right}${rd?'<div class="bar" style="bottom:6px"></div>':''}</div>`}
+ dbs(){const m=this.m,b=m.db,d=S[b.id],sv=m.sv[b.id],go=sv&&sv.s==='starting';
+  const card=(t,s,bt)=>`<div class="card msg"><div>${t}</div>${s?`<div class="sub">${s}</div>`:''}${bt||''}</div>`;
+  let c='';if(b.st==='list')c=`<div class="card">${D[b.id].map(([n,l,own])=>{const cp=m.cp==='d:'+n;return `<div class="row"><div class="l"><div class="tx"><div class="nm">${n}</div><div class="ln ${l[0]==='!'?'bad':''}" style="white-space:normal">${cp?'Copied':l.replace('!','')}</div></div><div class="ctl"><button class="ib ${cp?'done':''}" aria-label="Copy connection URL" data-tip="Copy connection URL" data-a="copy" data-v="d:${n}">${I(cp?'check':'copy')}</button>${b.id==='re'?'':this.more('db:'+n+(own?'!':''),n)}</div></div></div>`}).join('')}</div>`;
+  if(b.st==='none')c=card('No databases yet.','Create one in DBeaver, then press Refresh.');
+  if(b.st==='login')c=card(`Khidmat couldn't sign in as ${d.u}.`,'','<button class="btn" data-a="login" data-v="">Edit login</button>');
+  if(b.st==='off')c=card(`${d.n} is stopped.`,'',`<button class="btn a" data-a="start" data-v="${b.id}" ${go?'disabled':''}>Start ${d.n}</button>`);
+  const li=d.u&&(b.st==='list'||b.st==='none')?`<div class="login"><span>Signed in as ${d.u}</span><button class="lk" data-a="login" data-v="">Edit</button></div>`:'';
+  return this.head(d.n,`Databases · 127.0.0.1:${d.p}`,`<button class="ib" aria-label="Refresh" data-a="refresh">${I('refresh')}</button>`,b.rd||go)+`<div class="body">${li}${c}</div>`}
+ add(){const m=this.m,job=this.job();return this.head('Add services and tools')+`<div class="body"><div class="card">${A.map(([id,n,t])=>{const has=m.sv[id]||m.tl.includes(id),st=m.step[id],e=m.aerr[id];
+  return `<div class="row wrap" style="padding-right:15px"><div class="l">${I((S[id]||T[id]).i)}<div class="tx"><div class="nm">${n}</div><div class="ln">${t}</div>${st?`<div class="ln" style="color:var(--text)">${st}</div>`:''}</div>${st?'':has?'<span style="color:var(--text-secondary)">Installed</span>':this.btn('a s','install',id,'Install',job&&'One install at a time')}</div>${e?`<div class="er"><span>${e}</span><button class="lk" data-a="noop">Details</button></div>`:''}${st?'<div class="bar"></div>':''}</div>`}).join('')}</div></div>`}
+ set(){const m=this.m,r=(l,k)=>`<div class="row" style="padding-right:15px"><div class="l"><div class="tx">${l}</div>${this.sw(k,m.set[k],0,l,'opt')}</div></div>`;
+  const res={1:'0.0.2 is ready and will be installed the next time Khidmat starts.',3:"The update to 0.0.2 didn't install.",4:'You have the latest version.',5:'Checking for updates…'}[m.up]||'';
+  let v;if(V==='b'&&(m.up===1||m.up===3)){v=`<div class="row" style="padding:12px 15px"><div>Khidmat 0.0.1</div><div class="sub">${m.up===1?res:res+' You still have Khidmat 0.0.1.'}</div><div style="display:flex;gap:8px;padding-top:12px">${m.up===1?'<button class="btn a" data-a="restart">Restart now</button><button class="btn" data-a="noop">What\'s new</button>':'<button class="btn a" data-a="check">Try again</button><button class="btn" data-a="noop">Download</button>'}</div></div>`}
+  else{const ic=m.up===1?['download','Khidmat 0.0.2 is ready','busy']:m.up===3?['alert',"Khidmat 0.0.2 didn't install",'bad']:null;
+   v=`<div class="row wrap" style="padding-right:15px"><div class="l" style="gap:8px"><div class="tx"><div>Khidmat 0.0.1</div>${res?`<div class="ln" aria-live="polite">${res}</div>`:''}</div>${ic?`<button class="ib ${ic[2]}" aria-label="${ic[1]}" data-tip="${ic[1]}" data-a="menu" data-v="up:">${I(ic[0])}</button>`:''}<button class="btn" data-a="check" ${m.up===5?'disabled':''}>Check now</button></div></div>`}
+  return this.head('Settings')+`<div class="body" style="padding-top:2px"><div class="card">${r('Start Khidmat with Windows, in the tray','win')}${r('Use the Windows accent colour','acc')}</div><h3>About</h3><div class="card">${v}${r('Update automatically','auto')}<div class="links"><button class="lk" data-a="noop">Open log folder</button><button class="lk" data-a="noop">Source on GitHub</button></div></div></div>`}
+ dlg(){const g=this.m.dlg;if(!g)return '';let t,b,p,x='';const d=S[g.id]||T[g.id];
+  if(g.k==='set'){t=`Set up ${d.n}?`;p='Set up';b=`<p>You'll be able to start and stop it here. Windows won't start it by itself any more.${this.m.sv[g.id].live?' It keeps running.':''}</p>`}
+  if(g.k==='un'){t=`Uninstall ${d.n}?`;p='Uninstall';b=`<p>${d.d?`This removes the program. Your data stays in <span style="white-space:nowrap">${d.d}</span>.`:g.id==='re'?'This removes Redis (Memurai). Its data is removed too.':`This removes ${d.n} from this PC.`}</p>`}
+  if(g.k==='login'){t=`Login for ${g.n||S[this.m.db.id].n}`;p='Save';b=`<label>User<input value="${g.n?'shop':S[this.m.db.id].u}"></label><div class="pw"><label>Password<input type="password" value="sample-pass"></label><button class="ib" aria-label="Show password" data-a="eye">${I('eye')}</button></div>${g.e?'<div class="bad" style="font-size:12px;line-height:16px">That login didn\'t work.</div>':''}`}
+  return `<div class="dim"><div class="dlg" role="dialog" aria-label="${esc(t)}"><div class="in"><h2>${t}</h2>${b}</div><div class="ft"><button class="btn a" data-a="ok">${p}</button><button class="btn" data-a="cancel">Cancel</button></div></div></div>`}
+ items(k){const [t,id]=k.split(':');if(t==='tl')return T[id].m;if(t==='db')return ['Open in DBeaver','Copy connection URL','Edit login…',...(id.endsWith('!')?['Use server login']:[])];
+  const s=this.m.sv[id];if(s.s==='setup')return ['Open logs','-','Uninstall…'];const why=!this.m.tl.includes('db')?'Install DBeaver from Add':s.s!=='run'?`Start ${S[id].n} first`:'';return [...(V==='b'&&s.s!=='run'?['Databases']:[]),...(id==='re'?[]:[(why?'!'+why+'|':'')+'Open in DBeaver']),'Copy server URL','Open logs','-','Uninstall…']}
+ draw(){const m=this.m,old={},hs={},c0=this.el.querySelector('.client'),fk=this.el.contains(document.activeElement)&&document.activeElement.dataset.a?[document.activeElement.dataset.a,document.activeElement.dataset.v]:null,sc=this.el.querySelector('.body')?.scrollTop,same=this.pg===m.page;
+  this.el.querySelectorAll('.sw').forEach(s=>old[s.dataset.v]=s.getAttribute('aria-checked'));this.el.querySelectorAll('[data-sc]').forEach(s=>hs[s.dataset.sc]=s.offsetHeight);
+  this.pg=m.page;
+  this.el.innerHTML=`<div class="tb"><img src="../site/assets/logo.svg" alt="">Khidmat<i></i><svg viewBox="0 0 46 32"><path d="M18 16.5h10"/></svg><svg viewBox="0 0 46 32"><rect x="18.5" y="11.5" width="9" height="9" rx="1"/></svg><svg viewBox="0 0 46 32"><path d="M18 11l10 10M28 11l-10 10"/></svg></div><div class="client">${{home:()=>this.home(),dbs:()=>this.dbs(),add:()=>this.add(),set:()=>this.set()}[m.page]()}${this.dlg()}</div>`;
+  const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+  if(same&&!calm){this.el.querySelectorAll('.sw').forEach(s=>{const o=old[s.dataset.v],n=s.getAttribute('aria-checked');if(o&&o!==n)s.animate({left:n==='true'?['3px','23px']:['23px','3px']},{duration:120,easing:'ease-out',pseudoElement:'::after'})});
+   this.el.querySelectorAll('[data-sc]').forEach(s=>{const o=hs[s.dataset.sc],n=s.offsetHeight;if(o&&o!==n){s.style.overflow='hidden';s.animate({height:[o+'px',n+'px'],minHeight:[Math.min(o,n)+'px',Math.min(o,n)+'px']},{duration:140,easing:'ease-out'}).onfinish=()=>s.style.overflow=''}})}
+  if(same&&sc)this.el.querySelector('.body').scrollTop=sc;
+  this.tb=null;if(m.open)this.pop(m.open);
+  else if(m.dlg&&this.armed)this.el.querySelector(m.dlg.k==='login'?'.dlg input':'.ft .btn:last-child').focus({preventScroll:true});
+  else if(fk)[...this.el.querySelectorAll(`[data-a="${fk[0]}"]`)].find(b=>b.dataset.v===fk[1])?.focus({preventScroll:true});
+  if(m.tip){const t=this.el.querySelector(m.tip);m.tip=null;this.tip(t)}}
+ pop(k){const a=[...this.el.querySelectorAll('[data-a=menu]')].find(b=>b.dataset.v===k);if(!a)return;const c=this.el.querySelector('.client'),r=a.getBoundingClientRect(),z=c.getBoundingClientRect(),h=c.clientHeight;a.setAttribute('aria-expanded','true');
+  const p=document.createElement('div');if(k==='up:'){const u=this.m.up;p.className='pop';p.innerHTML=`<div class="top"><i class="${u===1?'busy':'bad'}">${I(u===1?'download':'alert')}</i><span>${u===1?'Khidmat 0.0.2 is ready':"Khidmat 0.0.2 didn't install"}</span><button class="ib" aria-label="Dismiss" data-tip="Dismiss" data-a="dismiss">${I('close')}</button></div><p>${u===1?'It will be installed the next time Khidmat starts.':'You still have Khidmat 0.0.1.'}</p><div class="bs">${u===1?'<button class="btn a" data-a="restart">Restart now</button><button class="btn" data-a="noop">What\'s new</button>':'<button class="btn a" data-a="check">Try again</button><button class="btn" data-a="noop">Download</button>'}</div>`}
+  else{p.className='menu';p.setAttribute('role','menu');p.innerHTML=this.items(k).map(t=>t==='-'?'<hr>':t[0]==='!'?`<button role="menuitem" aria-disabled="true" data-tip="${esc(t.slice(1).split('|')[0])}" aria-description="${esc(t.slice(1).split('|')[0])}">${t.split('|')[1]}</button>`:`<button role="menuitem" data-a="item" data-v="${esc(k)}|${t}">${t}</button>`).join('')}
+  c.append(p);const s=z.width/c.offsetWidth||1,top=(r.bottom-z.top)/s+2;p.style.right=c.offsetWidth-(r.right-z.left)/s+'px';p.style.top=(top+p.offsetHeight>h-4?Math.max(4,(r.top-z.top)/s-2-p.offsetHeight):top)+'px';if(this.armed)p.querySelector('button').focus({preventScroll:true})}
+ tip(b){if(this.tb===b)return;this.tb=b;this.el.querySelector('.tip')?.remove();if(!b)return;const c=this.el.querySelector('.client'),r=b.getBoundingClientRect(),z=c.getBoundingClientRect(),t=document.createElement('div');t.className='tip';t.textContent=b.dataset.tip;c.append(t);const s=z.width/c.offsetWidth||1,n=b.closest('.menu')?.getBoundingClientRect();
+  if(n&&(n.left-z.left)/s>t.offsetWidth+10){t.style.right=(z.right-n.left)/s+6+'px';t.style.top=(r.top-z.top)/s+2+'px'}
+  else if(n){t.style.right=(z.right-n.right)/s+8+'px';t.style.top=(r.top-z.top)/s-t.offsetHeight-2+'px'}
+  else{t.style.right=Math.min(Math.max(4,(z.right-r.right)/s),c.offsetWidth-t.offsetWidth-4)+'px';t.style.top=Math.min((r.bottom-z.top)/s+6,c.clientHeight-t.offsetHeight-4)+'px'}}
+ close(){const k=this.m.open;this.m.open=null;this.draw();if(k)[...this.el.querySelectorAll('[data-a=menu]')].find(b=>b.dataset.v===k)?.focus({preventScroll:true})}
+ key(e){const its=[...this.el.querySelectorAll('.menu button')];if(e.key==='Escape'){if(this.m.open)this.close();else if(this.m.dlg){this.m.dlg=null;this.draw()}else if(this.m.page!=='home'){this.m.page='home';this.draw()}}
+  if(its.length&&['ArrowDown','ArrowUp','Home','End'].includes(e.key)){e.preventDefault();const i=its.indexOf(document.activeElement),n=its.length;its[e.key==='Home'?0:e.key==='End'?n-1:e.key==='ArrowDown'?(i+1)%n:(i-1+n)%n].focus()}}
+ start(id){const s=this.m.sv[id];s.s='starting';delete s.e;this.later(1300,m=>{if(m.sv[id]?.s==='starting'){m.sv[id].s='run';if(m.db.id===id&&m.db.st==='off')m.db.st='list'}})}
+ stop(id){this.m.sv[id].s='stopping';this.later(900,m=>{if(m.sv[id]?.s==='stopping')m.sv[id].s='off'})}
+ copy(k){this.m.cp=k;this.later(2000,m=>{if(m.cp===k)m.cp=null})}
+ click(e){this.armed=true;const b=e.target.closest('[data-a]'),m=this.m;this.tb=null;if(!b||b.disabled){if(m.open&&!e.target.closest('.menu,.pop'))this.close();return}
+  const a=b.dataset.a,v=b.dataset.v,was=m.open;if(a!=='noop'&&a!=='eye')m.open=null;
+  ({toggle:()=>m.sv[v].s==='run'?this.stop(v):this.start(v),start:()=>this.start(v),stopall:()=>Object.keys(m.sv).forEach(i=>m.sv[i]&&['run','starting'].includes(m.sv[i].s)&&this.stop(i)),
+  nav:()=>{m.page=v},dbs:()=>{m.page='dbs';m.db={id:v,st:m.sv[v].s==='run'?'list':'off'}},menu:()=>{m.open=was===v?null:v},copy:()=>this.copy(v),refresh:()=>{m.db.rd=1;this.later(1200,m=>{m.db.rd=0})},
+  setup:()=>{m.dlg={k:'set',id:v}},login:()=>{m.dlg={k:'login',n:''}},cancel:()=>{m.dlg=null},opt:()=>{m.set[v]=!m.set[v]},check:()=>{m.up=5;this.later(1200,m=>{m.up=4})},dismiss:()=>{m.up=0},restart:()=>{m.up=0},
+  eye:()=>{const i=b.parentNode.querySelector('input');i.type=i.type==='password'?'text':'password'},
+  install:()=>{delete m.aerr[v];const st=['Waiting for permission…','Downloading and installing…','Setting up…'];st.forEach((t,i)=>i?this.later(i*1300,m=>{m.step[v]=t}):m.step[v]=t);this.later(3900,m=>{delete m.step[v];if(S[v])m.sv[v]={s:'off'};else m.tl.push(v)})},
+  item:()=>{const [k,t]=v.split('|'),[ty,id]=k.split(':');if(t==='Databases'){m.page='dbs';m.db={id,st:'off'}}if(t==='Copy connection URL'||t==='Copy server URL')this.copy(ty==='db'?'d:'+id.replace('!',''):id);if(t==='Uninstall…')m.dlg={k:'un',id};if(t==='Edit login…')m.dlg={k:'login',n:id.replace('!','')}},
+  ok:()=>{const g=m.dlg;m.dlg=null;if(g.k==='un'){if(S[g.id])m.sv[g.id]=null;else m.tl=m.tl.filter(x=>x!==g.id)}
+   if(g.k==='set'){const live=m.sv[g.id].live;m.sv[g.id]={s:'helper',h:'Waiting for permission…',live};this.later(1200,m=>{m.sv[g.id].h='Setting up…'});this.later(2600,m=>{m.sv[g.id]={s:live?'run':'off'}})}}}[a]||(()=>{}))();
+  if(a!=='noop'&&a!=='eye')this.draw()}
+}
+const tray=(rows,tip,on,upd)=>`<div class="trayw"><div class="bar2"><img src="../site/assets/logo.svg" alt=""><b class="${on?'':'no'}"></b><div class="clk">14:32<br>30/12/2026</div></div>${rows?`<div class="tray">${upd?'<div>Restart to update to 0.0.2</div><hr>':''}${rows.map(r=>r==='-'?'<hr>':`<div class="${r[0]==='!'?'g':''}">${r.replace('!','')}</div>`).join('')}</div>`:''}${tip?`<div class="ttip">${tip}</div>`:''}</div>`;
+const TR={tray:['Tray menu',()=>tray(['Stop PostgreSQL 18','Start MySQL 8.4','!Redis (Memurai) (starting…)','-','Stop all','Open Khidmat','-','Quit'],'',1)],trayupd:['Tray menu, nothing running, update ready',()=>tray(['Start PostgreSQL 18','Start MySQL 8.4','Start Redis (Memurai)','-','!Stop all','Open Khidmat','-','Quit'],'',0,1)],traytip:['Tray tooltip (changed)',()=>tray(null,'Khidmat · PostgreSQL 18, MySQL 8.4 running',1)]};
+const R=document.documentElement,mq=matchMedia('(prefers-color-scheme:dark)');let th=Q.get('theme')||'auto';
+const theme=()=>R.dataset.theme=th==='auto'?(mq.matches?'dark':'light'):th;theme();mq.onchange=theme;
+addEventListener('message',e=>{if(e.data&&e.data.theme){th=e.data.theme;theme()}});
+if(Q.get('bare')){document.body.className='bare';const k=Q.get('state')||'one',w=document.createElement('div');document.body.replaceChildren(w);if(TR[k])w.innerHTML=TR[k][1]();else new Win(w,k,Q.get('min'))}
+else{const fit=()=>R.style.setProperty('--k',Math.min(1,(R.clientWidth-(R.clientWidth<600?32:48))/442));fit();addEventListener('resize',fit);
+ const $=s=>document.querySelector(s),live=new Win($('#live'),Q.get('state')||'one'),sel=$('#state');
+ sel.innerHTML=Object.entries(ST).map(([k,v])=>`<option value="${k}">${v[0]}</option>`).join('');sel.value=Q.get('state')||'one';sel.onchange=()=>live.load(sel.value);
+ $('#theme').value=th;$('#theme').onchange=e=>{th=e.target.value;theme()};$('#size').onchange=e=>$('#live').classList.toggle('min',e.target.value==='min');
+ const fig=(k,min)=>{const f=document.createElement('figure'),[c]=(ST[k]||TR[k]);f.innerHTML=`<figcaption>${c}${min?' <span>400 × 420</span>':''}</figcaption><div></div>`;f.id='g-'+k+(min?'-min':'');if(TR[k])f.lastChild.innerHTML=TR[k][1]();return [f,()=>ST[k]&&new Win(f.lastChild,k,min)]};
+ const put=(sel,ks,min)=>ks.forEach(k=>{const [f,go]=fig(k,min);$(sel).append(f);go()});
+ put('#gal',Object.keys(ST));put('#gmin',['three','error','setup','menuoff','dbspg','adderr','update','dlog','menu'],1);put('#gtray',Object.keys(TR))}
+</script>
+</body>
+</html>

@@ -1,0 +1,192 @@
+/* Golos Text was drawn for state and social service websites; Khidmat is Urdu for service. */
+@font-face{font-family:Golos;src:url(fonts/golos-text.woff2) format('woff2');font-weight:400 900;font-display:swap}
+@font-face{font-family:Nastaliq;src:url(fonts/noto-nastaliq-khidmat.woff2) format('woff2');font-display:swap}
+/* Arial at Golos's width and height, so nothing moves when the font arrives */
+@font-face{font-family:Golos-like;src:local('Arial');font-weight:400 599;size-adjust:106.7%;ascent-override:91.9%;descent-override:20.6%;line-gap-override:0%}
+@font-face{font-family:Golos-like;src:local('Arial Bold'),local('Arial');font-weight:600 900;size-adjust:102%;ascent-override:96.1%;descent-override:21.6%;line-gap-override:0%}
+
+:root{
+  /* All of these come out of the picture: the wall, the bakelite, the switches, and plum for "on". */
+  --wall:#e0a127;--ink:#24120d;--bake:#2a1712;--urea:#f2ecdb;--dim:#cdbfae;--plum:#7d3c8f;
+  --head:60px;--tile:980px;--side:clamp(20px,4.4vw,96px);
+  --u:1px; /* one pixel of an app window; each section sets its own */
+  accent-color:var(--plum);color-scheme:light
+}
+*{box-sizing:border-box}
+html{background:var(--bake);-webkit-text-size-adjust:100%;scroll-padding-top:calc(var(--head) + 24px)}
+body{margin:0;font:400 18px/1.5 Golos,Golos-like,'Segoe UI',system-ui,sans-serif;color:var(--ink);background:var(--wall) url(img/wall.webp) 0 0/var(--tile)}
+h1,h2,h3,p{margin:0}
+h1,h2,h3{font-weight:720;letter-spacing:-.012em;line-height:1.04;text-wrap:balance}
+p{text-wrap:pretty}
+a{color:inherit;text-decoration-thickness:1.5px;text-underline-offset:.2em}
+a:hover{text-decoration-thickness:2.5px}
+:focus-visible{outline:3px solid var(--ink);outline-offset:4px;border-radius:2px}
+.dark :focus-visible,.top :focus-visible{outline-color:var(--urea)}
+::selection{background:var(--plum);color:#fff}
+img{display:block}
+code{font:.94em/1.4 Consolas,monospace}
+.skip{position:fixed;left:16px;top:-80px;z-index:20;background:var(--ink);color:#fff;padding:12px 18px}
+.skip:focus{top:10px}
+.btn{display:inline-flex;align-items:center;min-height:50px;padding:0 24px;background:var(--plum);color:#fff;font-weight:600;font-size:17px;text-decoration:none;border-radius:5px}
+.btn:hover{background:#6b3080}
+.btn:active{background:#5b276d}
+.btn.big{min-height:64px;padding:0 32px;font-size:20px}
+.act{display:flex;flex-wrap:wrap;align-items:center;gap:10px 22px;margin-top:22px}
+.act small{font-size:16px;line-height:1.35;font-weight:500;max-width:13em}
+
+/* ---------- header: the lower edge of a bakelite board, with the shadow it throws on whatever passes under it */
+.top{position:sticky;top:0;z-index:10;height:var(--head);margin-bottom:calc(-1*var(--head));padding:0 var(--side);display:flex;align-items:center;gap:26px;font-size:16px;font-weight:550;color:var(--urea)}
+.top::before{content:"";position:absolute;z-index:-1;inset:0 0 auto;height:calc(var(--head) + 40px);background:url(img/bar.webp) 50% calc(var(--head) - 67px) repeat-x;pointer-events:none}
+.top a{padding:8px 0;white-space:nowrap}
+.top .name{display:flex;align-items:center;gap:9px;margin-right:auto;font-weight:700;font-size:19px;letter-spacing:-.01em;text-decoration:none}
+.top .get{background:var(--urea);color:var(--ink);padding:9px 16px;border-radius:3px;text-decoration:none;font-weight:600}
+.top .get:hover{background:#fff}
+
+/* ---------- the wall with three lamps. --k is how many pixels one millimetre of the picture takes. */
+.wall{--h:max(100svh,600px);--k:max(100vw/750,var(--h)/420);position:relative;height:var(--h);overflow:hidden;background:#4a3a10}
+.pic{position:absolute;width:calc(750*var(--k));height:calc(420*var(--k));left:calc((100vw - 750*var(--k))*.5);top:min((var(--h) - 420*var(--k))*.5,var(--h) - 398*var(--k));--mx:500;--my:298;--pitch:78}
+.pic picture{display:contents}
+.pic img{position:absolute;inset:0;width:100%;height:100%;opacity:0}
+.pic img.now{opacity:1}
+.say{position:absolute;z-index:1;left:var(--side);top:50%;translate:0 calc(-50% + var(--head)/2);width:min(36vw,640px)}
+.say h1{font-size:clamp(40px,min(4.9vw,9svh),92px);line-height:1.02}
+.say h2{font-size:clamp(34px,min(3.9vw,7svh),72px)}
+.say p{margin-top:18px;font-size:clamp(18px,1.55vw,24px);line-height:1.42;font-weight:480;max-width:25em}
+.night{color:#fff}
+.night .btn{background:#d2a4e2;color:var(--ink)}
+.night .btn:hover{background:#e0bdec}
+.night :focus-visible{outline-color:#fff}
+/* one button over each switch in the picture, added by site.js */
+.sw{position:absolute;left:calc((var(--mx) + (var(--i) - 1)*var(--pitch) - 28)*var(--k));width:calc(56*var(--k));top:calc((var(--my) - 188)*var(--k));height:calc(250*var(--k));padding:0;border:0;background:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.sw:focus-visible{outline:none}
+.sw:focus-visible::after{content:"";position:absolute;inset:calc(144*var(--k)) calc(1*var(--k)) 0;outline:3px solid #fff;outline-offset:2px;border-radius:5px}
+.hint{display:none}
+.js .hint{display:block}
+.night .hint{position:absolute;left:calc((var(--mx) - 130)*var(--k));top:calc((var(--my) + 82)*var(--k));width:calc(260*var(--k));text-align:center;margin:0;font-weight:550;font-size:18px}
+
+/* ---------- Windows windows, at Windows' own measures */
+.win{position:relative;flex:none;width:calc(439*var(--u));height:calc(494*var(--u));background:#f3f3f3;border-radius:calc(8*var(--u));overflow:hidden;color:#1b1b1b;font:400 calc(12*var(--u))/1.3 'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;
+  box-shadow:0 0 0 1px #0000002e,calc(10*var(--u)) calc(16*var(--u)) calc(30*var(--u)) #3a1d0070}
+.bar{height:calc(32*var(--u));display:flex;align-items:center;gap:calc(8*var(--u));padding-left:calc(12*var(--u))}
+.bar img{width:calc(16*var(--u));height:calc(16*var(--u))}
+.bar svg{margin-left:auto;width:calc(138*var(--u));height:calc(32*var(--u));fill:none;stroke:#1b1b1b}
+.view{position:relative;height:calc(462*var(--u));overflow:hidden}
+.view>img{position:absolute;left:0;top:0;width:100%;height:auto}
+/* the parts of the window that change, cut from the app's own pictures */
+.view>i{position:absolute;opacity:0;pointer-events:none;background-size:calc(439*var(--u)) auto}
+.r0,.r1,.r2{left:calc(230*var(--u));width:calc(156*var(--u));height:calc(58*var(--u));background-position:calc(-230*var(--u)) calc(-1*var(--y)*var(--u));top:calc(var(--y)*var(--u))}
+.r0{--y:96;background-image:url(img/app-home.webp)}
+.r1{--y:158;background-image:url(img/app-mysql-on.webp)}
+.r2{--y:219;height:calc(57*var(--u));background-image:url(img/app-mysql-redis-on.webp)}
+.stop{left:calc(270*var(--u));top:calc(10*var(--u));width:calc(80*var(--u));height:calc(40*var(--u));background-image:url(img/app-mysql-on.webp);background-position:calc(-270*var(--u)) calc(-10*var(--u))}
+.count{left:calc(14*var(--u));top:calc(36*var(--u));width:calc(150*var(--u));height:calc(17*var(--u));background-color:#f3f3f3;background-position:calc(-14*var(--u)) calc(-36*var(--u));font-style:normal;color:#5f5f5f;padding-left:calc(2*var(--u))}
+.view[data-n="1"] .count{background-image:url(img/app-mysql-on.webp)}
+.view[data-n="2"] .count{background-image:url(img/app-mysql-redis-on.webp)}
+.view[data-n="3"] .count::before{content:"3 running"}
+.view:not([data-n="0"]) :is(.count,.stop),.view[data-a="1"] .r0,.view[data-b="1"] .r1,.view[data-c="1"] .r2{opacity:1}
+/* the window's own switches, laid over the app's picture by site.js */
+.tap{position:absolute;left:calc(322*var(--u));top:calc((var(--i)*61 + 134)*var(--u));width:calc(60*var(--u));height:calc(44*var(--u));padding:0;border:0;background:none;cursor:pointer;border-radius:calc(6*var(--u))}
+.tap.all{left:calc(270*var(--u));top:calc(42*var(--u));width:calc(78*var(--u));height:calc(38*var(--u))}
+.tap:disabled{cursor:default}
+.win .tap:focus-visible{outline:3px solid var(--ink);outline-offset:0}
+
+/* Windows' own list of services */
+.svc{height:auto}
+.svc table{width:100%;border-collapse:collapse;font-size:calc(13*var(--u));background:#fff}
+.svc th{font-weight:400;text-align:left;color:#444;border-bottom:1px solid #ddd;border-right:1px solid #e5e5e5}
+.svc th,.svc td{padding:calc(7*var(--u)) calc(12*var(--u));height:calc(35*var(--u))}
+.svc td{color:#6b6b6b}
+.svc .db td{color:#111;background:#efe4f3}
+.svc td:nth-child(2){width:27%}
+.svc td:nth-child(3){width:28%}
+.day .win{--u:min(1.06px,36vw/439,(100svh - 330px)/250);margin-top:28px}
+
+/* ---------- the sections under the wall */
+.sec{position:relative;overflow-x:clip;padding:clamp(56px,8vw,112px) var(--side)}
+.sec h2{font-size:clamp(34px,4.6vw,68px);max-width:15em}
+.lead{margin-top:14px;font-size:clamp(17px,1.5vw,21px);max-width:33em}
+.dark{background:var(--bake);color:var(--urea)}
+.same{display:grid;grid-template-columns:auto minmax(0,1fr);gap:40px clamp(40px,8vw,150px);align-items:center}
+.same .win{--u:min(1.22px,(100vw - 40px)/439)}
+.same .lead+.lead{margin-top:18px}
+.dbs{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:32px clamp(36px,7vw,130px);align-items:center}
+.dbs .win{--u:min(1.06px,(100vw - 40px)/439)}
+.dbs code{display:inline-block;margin-top:14px;background:#fff;padding:5px 11px;font-size:clamp(13px,1.15vw,17px);overflow-wrap:anywhere}
+.what{display:grid;grid-template-columns:auto minmax(0,1fr);gap:32px clamp(36px,7vw,130px);align-items:center}
+.what .win{--u:min(1.06px,(100vw - 32px)/439)}
+
+/* a blank plate of the board's own bakelite, rendered with it and shown at the board's own scale */
+.plate{--p:clamp(2px,.23vw,4px);position:relative;margin:0 calc(4*var(--p)) calc(8*var(--p)) 0;padding:calc(20*var(--p)) calc(25*var(--p)) calc(21*var(--p));color:var(--urea);background:var(--bake) content-box}
+.plate::before{content:"";position:absolute;inset:0;border:0 solid;border-image:url(img/plate.webp) 114 120 156 114 fill/calc(38*var(--p)) calc(40*var(--p)) calc(52*var(--p)) calc(38*var(--p))/calc(14*var(--p)) calc(16*var(--p)) calc(28*var(--p)) calc(14*var(--p)) stretch}
+.plate>*{position:relative}
+.plate h2{font-size:clamp(32px,3.9vw,62px);max-width:7em}
+.plate h3{font-size:clamp(20px,1.85vw,29px);line-height:1.2}
+.plate p{margin-top:9px;font-size:clamp(17px,1.36vw,21px);line-height:1.45;max-width:29em}
+.fit{display:grid;grid-template-columns:1fr 1.1fr;gap:clamp(36px,4.4vw,72px) clamp(36px,6vw,110px)}
+.fit code{color:#fff;white-space:nowrap}
+
+.inst{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:44px clamp(32px,5vw,90px);align-items:start}
+.inst h2{font-size:clamp(44px,5.6vw,104px);line-height:.98;letter-spacing:-.015em}
+.inst .act{margin-top:26px}
+.more{margin-top:22px}
+.more a{padding:4px 0} /* a taller place to tap */
+details{margin-top:14px;max-width:36em}
+summary{cursor:pointer;font-weight:600;padding:6px 0;width:fit-content}
+pre{margin:10px 0 0;background:var(--ink);color:#fff;padding:14px 18px;font:16px/1.4 Consolas,monospace;overflow-x:auto;user-select:all}
+.warn h3{font-size:clamp(22px,2vw,30px)}
+.warn .lead{margin-top:8px;width:0;min-width:100%}
+.two{display:flex;gap:clamp(16px,1.8vw,28px);margin-top:24px}
+/* Windows' own message, at its own proportions */
+.ss{width:clamp(270px,23vw,390px);min-height:clamp(290px,23vw,380px);background:#0063b1;color:#fff;padding:22px 24px 20px;font:15px/1.42 'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;display:flex;flex-direction:column;box-shadow:8px 14px 26px #3a1d0070}
+.ss b{font-weight:400;font-size:17px;line-height:1.25;white-space:nowrap}
+.ss p{margin-top:12px}
+.ss .row{margin-top:auto;padding-top:20px;display:flex;gap:clamp(12px,1.6vw,24px);justify-content:flex-end;white-space:nowrap}
+.ss .row span{border:2px solid #fff;padding:5px 15px}
+.ring{position:relative}
+.ring::after{content:"";position:absolute;inset:-9px -13px;border:4px solid #ffc13d;border-radius:50%}
+
+footer{position:relative;padding:40px var(--side) 48px;font-size:15.5px;display:grid;grid-template-columns:auto minmax(0,46em);justify-content:space-between;gap:20px 60px;align-items:center}
+footer p+p{margin-top:8px;color:var(--dim)}
+footer p [lang=ur]{font-family:Nastaliq,serif;line-height:1}
+.word{display:flex;align-items:center;gap:16px}
+.word [lang=ur]{font:34px/2.3 Nastaliq,serif}
+
+/* ---------- taller than wide: the words above, their own picture of the board below */
+@media (max-aspect-ratio:1/1){
+  .wall{--k:100vw/236;--h:max(100svh,272*var(--k) + 384px)}
+  .pic{--mx:125;--my:480;--pitch:68;width:calc(250*var(--k));height:calc(580*var(--k));left:calc(-7*var(--k));top:auto;bottom:0}
+  .say{top:calc(var(--head) + 28px);translate:none;width:auto;right:var(--side)}
+  /* on the board's own brown, so the words stay readable whichever lamps are lit */
+  .night .say{left:0;right:0;top:0;padding:calc(var(--head) + 24px) var(--side) 20px;background:var(--bake)}
+  .say h1{font-size:clamp(34px,9.6vw,62px)}
+  .say p{margin-top:10px}
+  .act{margin-top:16px;gap:8px 16px}
+  .act small{max-width:none}
+  .sw{top:calc((var(--my) - 174)*var(--k));height:calc(236*var(--k))}
+  .sw:focus-visible::after{inset:calc(130*var(--k)) calc(1*var(--k)) 0}
+  .night .hint{left:0;width:100%;top:calc((var(--my) + 77)*var(--k));font-size:16px}
+  .day.wall{height:auto;padding:calc(var(--head) + 12px) var(--side) calc(276*var(--k));background:var(--wall) url(img/wall.webp) 0 0/var(--tile)}
+  .day .pic{--my:198;height:calc(290*var(--k));-webkit-mask-image:linear-gradient(transparent,#000 12%);mask-image:linear-gradient(transparent,#000 12%)}
+  .day .say{position:relative;top:0;right:0;left:0}
+  .day .win{--u:min(1px,(100vw - 40px)/439)}
+}
+@media (max-width:899px){
+  :root{--head:56px}
+  .same,.dbs,.what,.fit,.inst{grid-template-columns:minmax(0,1fr)}
+  .same .win,.what .win{order:2}
+  .sec{padding-block:clamp(48px,8vw,80px)}
+  .plate{--p:clamp(1.9px,.5vw,3px);padding:calc(24*var(--p)) calc(13*var(--p)) calc(26*var(--p));margin:0 0 calc(8*var(--p)) -6px}
+  .plate::before{border-image-source:url(img/plate-tall.webp)}
+  footer{grid-template-columns:1fr}
+}
+@media (max-width:759px){
+  .top{gap:clamp(10px,4vw,18px);font-size:15px}
+  .top .get{padding:9px clamp(11px,3.6vw,16px)}
+  .wide{display:none}
+}
+@media (max-width:619px){
+  .two{flex-direction:column;gap:22px}
+  .ss{width:min(100%,400px);min-height:0}
+  .ss .row{padding-top:28px}
+}
+@media (max-width:389px){.dbs code{font-size:3.3vw}} /* the address stays on one line */

@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Khidmat mocks, round 2</title>
+<style>
+@font-face{font-family:Golos;src:url(site/assets/fonts/golos-text.woff2) format("woff2");font-weight:400 900}
+*{box-sizing:border-box}body{margin:0;background:#fff;color:#221c25;font:17px/1.5 Golos,"Segoe UI",sans-serif}main{max-width:1400px;margin:0 auto;padding:48px 40px 96px}
+h1{font-size:40px;line-height:1.1;margin:0 0 12px;font-weight:700}h2{font-size:28px;line-height:1.2;margin:80px 0 8px;font-weight:700}h3{font-size:19px;margin:0 0 4px;font-weight:600}
+p{margin:0 0 12px;max-width:66ch}a{color:#7d3c8f}a:focus-visible{outline:3px solid #7d3c8f;outline-offset:3px}
+.v{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:40px;margin-top:28px}.v p{font-size:16px;min-height:6em}
+.f{position:relative;overflow:hidden;background:#eee}.d{aspect-ratio:1280/800}.f iframe{border:0;position:absolute;left:0;top:0;transform-origin:0 0;background:#fff}
+.d iframe{width:1280px;height:800px}.m{width:62%;aspect-ratio:390/780;margin-top:20px}.m iframe{width:390px;height:780px}
+.l{display:grid;grid-template-columns:repeat(6,1fr);gap:24px;margin-top:28px;text-align:center;font-size:15px}.l img{display:block;margin:0 auto 12px;width:96px;height:96px}
+.w .f{aspect-ratio:1400/900}.w iframe{width:1400px;height:900px}
+@media(max-width:900px){main{padding:28px 18px 64px}.v{grid-template-columns:1fr}.v p{min-height:0}.l{grid-template-columns:repeat(3,1fr)}h1{font-size:32px}}
+</style></head><body><main>
+<h1>Khidmat mocks, round 2</h1>
+<p>30 December 2026. Nothing here is final or published. Each page works: open it on its own and scroll.</p>
+<p><a href="site/BRIEF.md">Site brief</a>, <a href="site/RULES.md">site rules</a>, <a href="ui/AUDIT.md">UI audit</a>, <a href="README-draft.md">new README, draft</a></p>
+
+<h2>Website, round 2: a new demo for B</h2>
+<p>The switches work: press them here or in the full page. <a href="FLAWS.md">What missed in round 1</a>.</p>
+<div class="v" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr))">
+<div><h3><a href="site/b2.html">b2. Lamps</a></h3><p>Recommended. Each switch lights the lamp above it. The next picture shows all three left burning in daylight. Weak spot: the app itself comes on the third screen.</p><div class="f d"><iframe src="site/b2.html" title="b2. Lamps, desktop" tabindex="-1"></iframe></div><div class="f m"><iframe src="site/b2.html" title="b2. Lamps, phone" tabindex="-1"></iframe></div></div>
+<div><h3><a href="site/b3.html">b3. Your project</a></h3><p>A local project can’t reach its database. Switch MySQL on and it opens. Weak spot: explains itself at once to a developer, but it is plainer and easier to forget.</p><div class="f d"><iframe src="site/b3.html" title="b3. Your project, desktop" tabindex="-1"></iframe></div><div class="f m"><iframe src="site/b3.html" title="b3. Your project, phone" tabindex="-1"></iframe></div></div>
+</div>
+
+<h2>Website, round 1</h2>
+<div class="v">
+<div><h3><a href="site/a.html">a. The window</a></h3><p>The safe choice. The real app window is used while you scroll. Weak spot: clear, and the least memorable.</p><div class="f d"><iframe src="site/a.html" title="Variant a, desktop" loading="lazy" tabindex="-1"></iframe></div><div class="f m"><iframe src="site/a.html" title="Variant a, phone" loading="lazy" tabindex="-1"></iframe></div></div>
+<div><h3><a href="site/b.html">b. The switchboard</a></h3><p>Chosen as the start for round 2, without its demo. Databases are like the lights at home: one rocker each, on a wall. Weak spot: a very fast skimmer sees a light switch first.</p><div class="f d"><iframe src="site/b.html" title="Variant b, desktop" loading="lazy" tabindex="-1"></iframe></div><div class="f m"><iframe src="site/b.html" title="Variant b, phone" loading="lazy" tabindex="-1"></iframe></div></div>
+<div><h3><a href="site/c.html">c. One working day</a></h3><p>The page is a day, read downwards. A bar runs while a database does. No pinned picture. Weak spot: a drawing explains it, so it is the most abstract.</p><div class="f d"><iframe src="site/c.html" title="Variant c, desktop" loading="lazy" tabindex="-1"></iframe></div><div class="f m"><iframe src="site/c.html" title="Variant c, phone" loading="lazy" tabindex="-1"></iframe></div></div>
+</div>
+
+<h2>Logo</h2>
+<p><a href="logo/brand.html">Every size and place</a>, <a href="logo/drafts.html">all the drafts</a>. Chosen by the owner on 30 December 2026: 1, the nastaliq letter. Still to do: use it once someone who reads Urdu has confirmed it.</p>
+<div class="l">
+<div><img src="logo/current.svg" alt="">Today</div><div><img src="logo/1-nastaliq.svg" alt=""><b>1. Khe, nastaliq</b></div><div><img src="logo/2-tap.svg" alt="">2. Tap with a switch</div><div><img src="logo/3-naskh.svg" alt="">3. Khe, naskh</div><div><img src="logo/4-rocker.svg" alt="">4. Wall switch</div><div><img src="logo/5-knife-switch.svg" alt="">5. Knife switch</div>
+</div>
+
+<h2>App window</h2>
+<p><a href="ui/index.html">Today beside both proposals, state by state</a>, or <a href="ui/a.html">a</a> and <a href="ui/b.html">b</a> on their own.</p>
+<div class="w"><div class="f"><iframe src="ui/index.html" title="App window, today and both proposals" loading="lazy" tabindex="-1"></iframe></div></div>
+</main>
+<script>
+const fit=()=>document.querySelectorAll('.f').forEach(f=>{const i=f.firstElementChild;i.style.transform='scale('+f.clientWidth/i.offsetWidth+')'});
+addEventListener('resize',fit);fit();
+</script></body></html>
