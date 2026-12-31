@@ -27,7 +27,7 @@ update. v1 is Windows only; Linux follows in v0.2, so v1 keeps all OS code in `p
 - **Accent (D18):** plum by default (`#7d3c8f` light / `#d2a4e2` dark), Settings switch
   `Use the Windows accent colour` (off) switches to the Windows accent. Every control takes the accent from
   `Theme`, never from Slint's `Palette` directly.
-- **Logo:** خ with its dot drawn as a switch, white on a plum tile (BRAND.md).
+- **Logo:** خ with its dot drawn as a switch (BRAND.md). Since 2026-12-30 in nastaliq, plum, without a tile.
 - **Shell (D11):** copy from **both** sibling apps. Raasta (`../raasta`): look, controls, theme, tray badge, window
   handling, Windows helpers. thinkvision-control (`../thinkvision-control`): the cross-platform `platform/` layout
   (one module per concern, `#[cfg(target_os)]` inside), `instance.rs`, `autostart.rs`, `data_dir()`,

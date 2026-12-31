@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/superpowers/specs/brand/khidmat-logo.svg" width="96" alt="Khidmat logo: the letter خ with an on/off switch for its dot, on a plum tile">
+  <img src="docs/superpowers/specs/brand/khidmat-logo.svg" width="96" alt="Khidmat logo: the letter خ with an on/off switch for its dot, in plum">
 </p>
 
 <h1 align="center">Khidmat</h1>

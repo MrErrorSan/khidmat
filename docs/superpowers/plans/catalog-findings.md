@@ -157,10 +157,6 @@ Uninstall registry on this PC (HKLM/HKCU `…\Uninstall`). The catalog's `displa
 `crates/khidmat-app/assets/`: `khidmat-logo.svg` (a copy), `logo-32.png`, `logo-64.png`, and `khidmat.ico`. The
 .ico has 16, 20, 24, 32, 40, 48, 64 and 128 px frames as 32-bit BMP, and a 256 px frame as PNG.
 
-- This machine has no SVG renderer (no magick, inkscape, rsvg-convert, resvg or cairosvg, and no PIL). The images
-  come from a small dependency-free Python rasterizer: `C:\Users\User\AppData\Local\Temp\claude\make-icons.py`.
-  - It hard-codes the logo's four shapes and anti-aliases with signed-distance coverage, plus 4×4 supersampling
-    at 64 px and below.
-  - It's kept outside the repo; if the logo changes, regenerate with
-    `python -I make-icons.py <assets dir> <preview dir>`.
-- At 16 px the mark still reads as خ with a short bar above it (BRAND.md, "Small sizes").
+- They are made from the brand SVG by `scripts/make-icons.py` (2026-12-30, with the new logo). It needs Chrome and Pillow.
+  The first ones came from a Python rasterizer kept outside the repo, which had the old logo's shapes in it and is gone.
+- How the mark reads at 16 px: BRAND.md, "Small sizes".
