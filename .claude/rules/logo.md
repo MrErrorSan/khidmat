@@ -11,11 +11,11 @@ Read this before drawing or changing the logo, the app icon or the tray icon.
 
 ## This logo
 
-- **Under review.** The current mark ([BRAND.md](../../docs/superpowers/specs/brand/BRAND.md)) is the letter خ on a plum tile, its dot drawn as an
-  on/off switch. The owner finds it okay but wants it better: the letter has one stroke width throughout, the switch turns into a dash at
-  16 px, and it depends on its tile. Earlier rounds are in [FLAWS.md](../../docs/superpowers/specs/brand/history/FLAWS.md); don't repeat them.
+- **Final** (the owner's choice, 2026-12-30). The mark ([BRAND.md](../../docs/superpowers/specs/brand/BRAND.md)) is the letter خ in nastaliq, its
+  dot drawn as an on/off switch, in plum `#a04fb7` with no tile. Don't redraw or recolour it unless the owner asks. Earlier rounds are in
+  [FLAWS.md](../../docs/superpowers/specs/brand/history/FLAWS.md); don't repeat them.
 - **What stays:** plum, the meaning of the name (service) and the app's one action (switching on).
-- When the owner picks a mark, record it here and in BRAND.md.
+- If the owner picks another mark, record it here and in BRAND.md.
 
 ### If the mark uses the letter خ
 
