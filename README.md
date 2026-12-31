@@ -9,6 +9,10 @@
   <em>Khidmat</em> (خدمت) is Urdu for "service".
 </p>
 
+<p align="center">
+  <a href="https://mrerrorsan.github.io/khidmat/">mrerrorsan.github.io/khidmat</a>
+</p>
+
 > **Status: in development.** The first test build, 0.0.1, is out. The design is final: see
 > [the spec](docs/superpowers/specs/2026-12-14-khidmat.md) and [the UI spec](docs/superpowers/specs/ui/UI-SPEC.md).
 
@@ -29,7 +33,7 @@ them:
 - **Updates itself:** once a week Khidmat checks GitHub for a new version, downloads it quietly and installs it the next
   time it starts. Updates are signed and never stop a service. You can turn this off in **Settings › About**.
 
-Every service listens on 127.0.0.1 only. The logins are dev defaults: PostgreSQL `postgres` / `postgres`, MySQL
+Every service that Khidmat installs listens on 127.0.0.1 only. The logins are dev defaults: PostgreSQL `postgres` / `postgres`, MySQL
 `root` / `root`, and Redis without a password. Don't use this setup for anything reachable from a network.
 
 ## How it gets by without admin rights
@@ -47,7 +51,13 @@ After that, every switch works without a prompt.
 
 ## Install
 
-Releases are on the [Releases page](https://github.com/MrErrorSan/khidmat/releases) as
+Paste this into PowerShell. It installs the latest release and opens Khidmat:
+
+```powershell
+irm https://raw.githubusercontent.com/MrErrorSan/khidmat/main/install.ps1 | iex
+```
+
+Prefer to download it yourself? Releases are on the [Releases page](https://github.com/MrErrorSan/khidmat/releases) as
 `Khidmat-Setup-<version>.exe`, with `SHA256SUMS.txt`. The setup installs for your user only
 (`%LOCALAPPDATA%\Programs\Khidmat`) and asks for no admin rights.
 
