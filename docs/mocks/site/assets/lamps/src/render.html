@@ -1,0 +1,65 @@
+<!doctype html><meta charset="utf-8"><title>Switchboard renderer</title><body style="margin:0;background:#444"><canvas id="out"></canvas><script>
+// trace(options) path-traces one picture and returns its two float buffers. The functions below turn them into the page's files.
+// Driven by render.mjs and all.mjs.
+const cv=()=>{const c=document.createElement('canvas');return c};
+// ---- the engraver's letter: one routed line, round ends, drawn for this board. Units: cap height 100.
+const GL={P:[61,'M0 0V-100H33A27 27 0 0 1 33 -46H0'],o:[56,'M0 -33A28 33 0 1 0 56 -33A28 33 0 1 0 0 -33'],s:[46,'M44 -55C39 -63 31 -66 23 -66C10 -66 3 -59 3 -50C3 -31 46 -38 46 -17C46 -6 36 0 24 0C13 0 5 -4 0 -12'],t:[33,'M13 -92V-17C13 -5 19 0 33 0M0 -66H31'],g:[56,'M0 -33A28 33 0 1 0 56 -33A28 33 0 1 0 0 -33M56 -66V6C56 23 44 32 28 32C17 32 9 28 3 21'],r:[31,'M0 0V-66M0 -36C3 -55 14 -66 31 -66'],e:[56,'M1 -35H56C56 -54 45 -66 28 -66C11 -66 0 -52 0 -33C0 -13 12 0 30 0C41 0 49 -5 54 -13'],S:[61,'M57 -83C52 -94 43 -100 31 -100C14 -100 3 -90 3 -76C3 -44 61 -58 61 -26C61 -10 48 0 31 0C17 0 6 -6 0 -18'],Q:[78,'M0 -50A38 50 0 1 0 76 -50A38 50 0 1 0 0 -50M48 -25L78 7'],L:[46,'M0 -100V0H46'],M:[82,'M0 0V-100L41 -32L82 -100V0'],y:[54,'M0 -66L27 -2M54 -66L20 16C15 28 9 32 -3 31'],R:[62,'M0 0V-100H33A27 27 0 0 1 33 -46H0M28 -46L62 0'],d:[56,'M0 -33A28 33 0 1 0 56 -33A28 33 0 1 0 0 -33M56 -100V0'],i:[1,'M0 0V-66M0 -93V-92']};
+function labels(o){
+  const H=Math.round(3072/3/(o.mod[0]*2)*12.6),k=(o.cap||5.25)/100*1024/(o.mod[0]*2),c=cv();c.width=3072;c.height=H;const x=c.getContext('2d');x.fillStyle='#000';x.fillRect(0,0,3072,H);
+  const draw=(col,w,blur)=>{x.save();x.globalCompositeOperation='lighter';x.filter=blur?`blur(${blur}px)`:'none';x.strokeStyle=col;x.lineWidth=w;x.lineCap=x.lineJoin='round';
+    ['PostgreSQL','MySQL','Redis'].forEach((s,i)=>{const gap=21,wd=[...s].reduce((a,ch)=>a+GL[ch][0]+gap,-gap);x.save();x.translate(512+1024*i-wd*k/2+[2,-7,5][i],H/2+[37,34,36][i]*k);x.rotate([.002,-.003,.0015][i]);x.scale(k,k);for(const ch of s){x.stroke(new Path2D(GL[ch][1]));x.translate(GL[ch][0]+gap,0)}x.restore()});x.restore()};
+  draw('#f00',12.5,0);draw('#0f0',10,5);return c;
+}
+const sh=x=>x<.62?x:.62+.38*(1-Math.exp(-(x-.62)/.38)),enc=x=>{x=sh(Math.max(x,0));return 255*(x<.0031308?x*12.92:1.055*Math.pow(x,1/2.4)-.055)};
+// compiling takes far longer than tracing, so it happens once
+let GPU;const setup=src=>{
+  const c=cv();c.width=c.height=8;const gl=c.getContext('webgl2',{antialias:false,powerPreference:'high-performance'});gl.getExtension('EXT_color_buffer_float');gl.getExtension('EXT_float_blend');
+  const P=gl.createProgram();for(const[k,s]of[[gl.VERTEX_SHADER,`#version 300 es\nvoid main(){vec2 p=vec2(gl_VertexID%2,gl_VertexID/2)*4.-1.;gl_Position=vec4(p,0,1);}`],[gl.FRAGMENT_SHADER,src]]){const h=gl.createShader(k);gl.shaderSource(h,s);gl.compileShader(h);if(!gl.getShaderParameter(h,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(h));gl.attachShader(P,h)}gl.linkProgram(P);if(!gl.getProgramParameter(P,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(P));
+  return{gl,P}};
+window.trace=async o=>{
+  const{gl,P}=GPU??=setup(o.src),made=[],tex=()=>{const t=gl.createTexture();made.push(t);return t};
+  const L=labels(o),par=(t,f)=>{for(const k of['TEXTURE_WRAP_S','TEXTURE_WRAP_T'])gl.texParameteri(gl.TEXTURE_2D,gl[k],gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,f);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,f)};
+  gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,tex());gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,1);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,L);par(0,gl.LINEAR);
+  gl.activeTexture(gl.TEXTURE0);const fb=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
+  for(let i=0;i<2;i++){const t=tex();gl.bindTexture(gl.TEXTURE_2D,t);gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA32F,o.w,o.h);par(0,gl.NEAREST);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0+i,gl.TEXTURE_2D,t,0)}
+  gl.bindTexture(gl.TEXTURE_2D,null);gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1]);gl.viewport(0,0,o.w,o.h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.useProgram(P);const U=(n,...v)=>gl['uniform'+v.length+'f'](gl.getUniformLocation(P,n),...v);
+  U('uView',...o.view);U('uRes',...o.res);U('uOff',...o.off);U('uCam',...o.cam);U('uTilt',...o.tilt);U('uBoard',...o.board);U('uMod',...o.mod);U('uWin',...o.win);U('uLight',...o.light);U('uSun',...o.sun);U('uLamp',...o.lamp);U('uLit',...o.lit);U('uPlain',o.plain||0);U('uCapMm',L.height);
+  gl.uniform1i(gl.getUniformLocation(P,'uLab'),1);const us=gl.getUniformLocation(P,'uSeed');gl.uniform1i(gl.getUniformLocation(P,'uSpp'),o.spf);
+  gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.enable(gl.SCISSOR_TEST);const T=o.tile,t0=performance.now(),one=new Float32Array(4);
+  for(let s=0;s<o.spp;s+=o.spf){gl.uniform1i(us,s+1);for(let y=0;y<o.h;y+=T)for(let X=0;X<o.w;X+=T){gl.scissor(X,y,T,T);gl.drawArrays(gl.TRIANGLES,0,3);gl.flush()}gl.readPixels(0,0,1,1,gl.RGBA,gl.FLOAT,one);await new Promise(r=>setTimeout(r))}
+  const get=i=>{gl.readBuffer(gl.COLOR_ATTACHMENT0+i);const b=new Float32Array(o.w*o.h*4);gl.readPixels(0,0,o.w,o.h,gl.RGBA,gl.FLOAT,b);return b};
+  const r={w:o.w,h:o.h,ex:o.exposure,obj:get(0),wall:get(1),err:gl.getError()};made.forEach(t=>gl.deleteTexture(t));gl.deleteFramebuffer(fb);return r;
+};
+const put=(w,h,f)=>{const c=document.getElementById('out');c.width=w;c.height=h;const x=c.getContext('2d'),d=x.createImageData(w,h),p=d.data;for(let y=0;y<h;y++)for(let X=0;X<w;X++)f(((h-1-y)*w+X)*4,(y*w+X)*4,p,X,y);x.putImageData(d,0,0);return c};
+const save=(c,q)=>c.toDataURL('image/webp',q),lum=(b,i)=>(.2126*b[i]+.7152*b[i+1]+.0722*b[i+2])/Math.max(b[i+3],1);
+// everything as one opaque picture
+window.whole=(a,q)=>save(put(a.w,a.h,(i,j,p)=>{for(let n=0;n<3;n++)p[j+n]=enc((a.obj[i+n]+a.wall[i+n])/(a.obj[i+3]+a.wall[i+3])*a.ex)+Math.random()-.5;p[j+3]=255}),q);
+// the objects cut out, and the shadow they throw as a dark film: a is the scene, b the same wall in the same light without them
+const FILM=[43,21,0];
+// the film ends in nothing over the last 'soft' pixels; 'open' leaves the top edge alone, for a pipe that runs out of the picture
+window.cut=(a,b,q,soft=40,open=0)=>{
+  const dl=v=>.2126*v[0]+.7152*v[1]+.0722*v[2],F=dl(FILM),D=(B,i)=>{const c=Math.max(B[i+3],1);return dl([0,1,2].map(n=>enc(B[i+n]/c*a.ex)))};
+  let A=new Float32Array(a.w*a.h);for(let k=0;k<A.length;k++){const i=k*4;if(a.wall[i+3]<1){A[k]=-1;continue}const w=D(b.wall,i);A[k]=Math.min(1,Math.max(0,(w-D(a.wall,i))/(w-F)))}
+  // calm the grain of the film, without letting objects bleed into it
+  for(let pass=0;pass<2;pass++){const N=new Float32Array(A);for(let y=1;y<a.h-1;y++)for(let x=1;x<a.w-1;x++){const k=y*a.w+x;if(A[k]<0)continue;let s=0,n=0;for(let v=-1;v<2;v++)for(let u=-1;u<2;u++){const t=A[k+v*a.w+u];if(t>=0){s+=t;n++}}N[k]=s/n}A=N}
+  return save(put(a.w,a.h,(i,j,p,x,y)=>{const c=a.obj[i+3],n=c+a.wall[i+3],m=c/n,k=i/4;let f=A[k]<0?0:A[k];f=f<.012?0:(f-.012)/.988;f*=Math.min(1,x/soft,(a.w-1-x)/soft,(a.h-1-y)/soft,open?1:y/soft);const al=m+(1-m)*f;if(al<=0)return;
+    for(let t=0;t<3;t++)p[j+t]=(m*(c?enc(a.obj[i+t]/c*a.ex):0)+(1-m)*f*FILM[t])/al;p[j+3]=255*al+Math.random()-.5}),q)};
+// the light of the window on the wall, small and soft: transparent where the sun falls, a dark film where it doesn't, nothing at the edges
+window.shade=(b,W,q)=>{
+  const H=Math.round(W*b.h/b.w),v=new Float32Array(W*H),c=b.w/W;for(let y=0;y<H;y++)for(let x=0;x<W;x++){let s=0,n=0;for(let u=0;u<c;u+=2)for(let t=0;t<c;t+=2){const i=(Math.min(b.h-1,Math.floor((H-1-y)*c+t))*b.w+Math.min(b.w-1,Math.floor(x*c+u)))*4;s+=lum(b.wall,i)*b.ex;n++}v[y*W+x]=s/n}
+  const top=[...v].sort((a,b)=>a-b)[Math.floor(v.length*.93)],e=x=>x<=0?0:x>=1?1:x*x*(3-2*x);
+  let A=v.map(l=>Math.max(0,1-enc(l)/enc(top)));for(let k=0;k<6;k++){const N=new Float32Array(A);for(let y=0;y<H;y++)for(let x=0;x<W;x++){let s=0,n=0;for(let t=-1;t<2;t++)for(let u=-1;u<2;u++){const X=x+u,Y=y+t;if(X>=0&&Y>=0&&X<W&&Y<H){s+=A[Y*W+X];n++}}N[y*W+x]=s/n}A=N}
+  const p=document.getElementById('out');p.width=W;p.height=H;const g=p.getContext('2d'),d=g.createImageData(W,H);for(let y=0;y<H;y++)for(let x=0;x<W;x++){const k=y*W+x,m=e(Math.min(x,W-1-x)/(W*.13))*e(Math.min(y,H-1-y)/(H*.16));d.data.set([FILM[0],FILM[1],FILM[2],255*Math.min(.5,Math.max(0,A[k]-.02)*1.05)*m+Math.random()-.5],k*4)}
+  g.putImageData(d,0,0);return save(p,q)};
+// a piece of wall that joins itself on every side, with its slow changes of light taken out
+window.tile=(b,S,q,colour)=>{
+  const X=b.w-S,w=b.w,h=b.h,low=cv(),src=cv();src.width=w;src.height=h;const sx=src.getContext('2d'),sd=sx.createImageData(w,h);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=((h-1-y)*w+x)*4,j=(y*w+x)*4;for(let n=0;n<3;n++)sd.data[j+n]=enc(b.wall[i+n]/b.wall[i+3]*b.ex);sd.data[j+3]=255}sx.putImageData(sd,0,0);
+  low.width=w;low.height=h;const lx=low.getContext('2d');lx.filter=`blur(${Math.round(w/16)}px)`;for(const[u,v]of[[-1,-1],[0,-1],[1,-1],[-1,0],[1,0],[-1,1],[0,1],[1,1],[0,0]]){lx.save();lx.translate(u?(u<0?0:2*w):0,v?(v<0?0:2*h):0);lx.scale(u?-1:1,v?-1:1);lx.drawImage(src,0,0);lx.restore()}
+  const l=lx.getImageData(0,0,w,h).data,f=new Float32Array(w*h*3);for(let k=0;k<w*h;k++)for(let n=0;n<3;n++)f[k*3+n]=sd.data[k*4+n]/Math.max(l[k*4+n],1)-1;
+  const c=document.getElementById('out');c.width=c.height=S;const g=c.getContext('2d'),d=g.createImageData(S,S),at=(x,y,n)=>f[(y*w+x)*3+n];
+  for(let y=0;y<S;y++)for(let x=0;x<S;x++)for(let n=0;n<3;n++){const wx=x<X?Math.sin(x/X*Math.PI/2):1,wy=y<X?Math.sin(y/X*Math.PI/2):1,cx=Math.sqrt(1-wx*wx),cy=Math.sqrt(1-wy*wy);
+    const v=wx*wy*at(x,y,n)+(cx?cx*wy*at(x+S,y,n):0)+(cy?wx*cy*at(x,y+S,n):0)+(cx&&cy?cx*cy*at(x+S,y+S,n):0);d.data[(y*S+x)*4+n]=colour[n]*(1+v*.9)+Math.random()-.5;d.data[(y*S+x)*4+3]=255}
+  g.putImageData(d,0,0);return save(c,q)};
+</script>

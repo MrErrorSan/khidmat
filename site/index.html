@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PostgreSQL, MySQL and Redis on Windows without Docker | Khidmat</title>
+<meta name="description" content="Khidmat puts a switch on each local database on Windows: PostgreSQL, MySQL and Redis. Turn on only the one you need. No Docker, no WSL. Free.">
+<link rel="canonical" href="https://mrerrorsan.github.io/khidmat/">
+<meta name="theme-color" content="#e0a127">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Khidmat">
+<meta property="og:url" content="https://mrerrorsan.github.io/khidmat/">
+<meta property="og:title" content="PostgreSQL, MySQL and Redis on Windows without Docker | Khidmat">
+<meta property="og:description" content="Khidmat puts a switch on each local database on Windows: PostgreSQL, MySQL and Redis. Turn on only the one you need. No Docker, no WSL. Free.">
+<meta property="og:image" content="https://mrerrorsan.github.io/khidmat/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A switchboard on a yellow wall with a switch and a lamp each for PostgreSQL, MySQL and Redis. Only MySQL is on. Beside it: Turn on only the database you need.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image:alt" content="A switchboard on a yellow wall with a switch and a lamp each for PostgreSQL, MySQL and Redis. Only MySQL is on. Beside it: Turn on only the database you need.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/golos-text.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script src="site.js" defer></script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Khidmat",
+  "description": "Khidmat puts a switch on each local database on Windows: PostgreSQL, MySQL and Redis. Turn on only the one you need. No Docker, no WSL. Free.",
+  "url": "https://mrerrorsan.github.io/khidmat/",
+  "image": "https://mrerrorsan.github.io/khidmat/og.png",
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": "Windows 11, Windows 10 version 1809 or later (64-bit)",
+  "softwareVersion": "0.0.1",
+  "datePublished": "2026-12-30",
+  "downloadUrl": "https://github.com/MrErrorSan/khidmat/releases/download/v0.0.1/Khidmat-Setup-0.0.1.exe",
+  "releaseNotes": "https://github.com/MrErrorSan/khidmat/releases/tag/v0.0.1",
+  "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+  "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#usual">Skip to the explanation</a>
+<header class="top">
+  <a class="name" href="#top"><img src="favicon.svg" width="29" height="29" alt="">Khidmat</a>
+  <a href="#fit">Will it work?</a>
+  <a class="wide" href="#install">Install</a>
+  <a class="get" href="https://github.com/MrErrorSan/khidmat/releases/download/v0.0.1/Khidmat-Setup-0.0.1.exe">Download<span class="wide"> for Windows</span></a>
+</header>
+<main id="top">
+<section class="wall night">
+  <div class="pic">
+    <picture>
+      <source media="(max-aspect-ratio:1/1)" srcset="img/phone-010.webp">
+      <img class="now" src="img/night-010.webp" width="2175" height="1218" fetchpriority="high" alt="A brown switchboard on a yellow wall at dusk. Three ivory switches are labelled PostgreSQL, MySQL and Redis, with a glass lamp above each. Only the MySQL switch is on, and only its lamp is lit.">
+    </picture>
+    <p class="hint">Try the switches</p>
+  </div>
+  <div class="say">
+    <h1>Turn on only the database you need</h1>
+    <p>PostgreSQL, MySQL and Redis on Windows, each with a switch. No Docker, no WSL.</p>
+    <div class="act"><a class="btn" href="https://github.com/MrErrorSan/khidmat/releases/download/v0.0.1/Khidmat-Setup-0.0.1.exe">Download for Windows</a><small>Free. Version 0.0.1, a&nbsp;test release, 6&nbsp;MB.</small></div>
+  </div>
+</section>
+
+<section class="wall day" id="usual">
+  <div class="pic">
+    <picture>
+      <source media="(max-aspect-ratio:1/1)" srcset="img/day-phone.webp">
+      <img class="now" loading="lazy" decoding="async" src="img/day.webp" width="2175" height="1218" alt="The same wall in full daylight, with all three switches on and all three lamps burning.">
+    </picture>
+  </div>
+  <div class="say">
+    <h2>The usual way, all three stay on all day</h2>
+    <p>Installed the usual way, they start with Windows, whether you work on their projects or not.</p>
+    <div class="win svc">
+      <div class="bar">Services<svg viewBox="0 0 138 32" aria-hidden="true"><path d="M18 16.5h10M64.5 11.5h9v9h-9zM110.5 11.5l9 9m0-9l-9 9"/></svg></div>
+      <table><thead><tr><th>Name</th><th>Status</th><th>Startup Type</th></tr></thead><tbody>
+        <tr class="db"><td>Memurai</td><td>Running</td><td>Automatic</td></tr>
+        <tr class="db"><td>MySQL84</td><td>Running</td><td>Automatic</td></tr>
+        <tr><td>Plug and Play</td><td>Running</td><td>Manual</td></tr>
+        <tr class="db"><td>postgresql-x64-18</td><td>Running</td><td>Automatic</td></tr>
+        <tr><td>Power</td><td>Running</td><td>Automatic</td></tr>
+        <tr><td>Print Spooler</td><td>Running</td><td>Automatic</td></tr>
+      </tbody></table>
+    </div>
+  </div>
+</section>
+
+<section class="sec dark same" id="app">
+  <div class="win app">
+    <div class="bar"><img src="favicon.svg" alt="">Khidmat<svg viewBox="0 0 138 32" aria-hidden="true"><path d="M18 16.5h10M64.5 11.5h9v9h-9zM110.5 11.5l9 9m0-9l-9 9"/></svg></div>
+    <div class="view" data-n="1" data-b="1"><img src="img/app-all-off.webp" width="878" height="1115" loading="lazy" decoding="async" alt="Khidmat's window: PostgreSQL 18, MySQL 8.4 and Redis (Memurai), each with its port, its state and a switch. MySQL is running."><i class="r0"></i><i class="r1"></i><i class="r2"></i><i class="stop"></i><i class="count"></i></div>
+  </div>
+  <div>
+    <h2>Khidmat is the switchboard</h2>
+    <p class="lead">Nothing starts by itself. Switch on what today's work needs, and switch it off when you're done, here or from the tray.</p>
+    <p class="lead">Quitting Khidmat leaves running services on.</p>
+  </div>
+</section>
+
+<section class="sec dbs" id="dbs">
+  <div>
+    <h2>Click MySQL to see its databases</h2>
+    <p class="lead">Open one in DBeaver, or copy its connection URL:</p>
+    <code>mysql://root:root@127.0.0.1:3306/shop_local</code>
+  </div>
+  <div class="win">
+    <div class="bar"><img src="favicon.svg" alt="">Khidmat<svg viewBox="0 0 138 32" aria-hidden="true"><path d="M18 16.5h10M64.5 11.5h9v9h-9zM110.5 11.5l9 9m0-9l-9 9"/></svg></div>
+    <div class="view"><img src="img/app-mysql-dbs-menu.webp" width="878" height="1115" loading="lazy" decoding="async" alt="The databases in MySQL 8.4, with their size and last change, and a menu: Open in DBeaver, Copy connection URL, Edit login."></div>
+  </div>
+</section>
+
+<section class="sec what" id="installs">
+  <div class="win">
+    <div class="bar"><img src="favicon.svg" alt="">Khidmat<svg viewBox="0 0 138 32" aria-hidden="true"><path d="M18 16.5h10M64.5 11.5h9v9h-9zM110.5 11.5l9 9m0-9l-9 9"/></svg></div>
+    <div class="view" data-n="0"><img src="img/app-add-installing.webp" width="878" height="650" loading="lazy" decoding="async" alt="Khidmat's page for adding services and tools: PostgreSQL 18 is being installed. MySQL 8.4 LTS, Redis (Memurai) and PHP 8.4 each have an Install button."></div>
+  </div>
+  <div>
+    <h2>One button installs each service</h2>
+    <p class="lead">Windows asks for permission once for each. DBeaver opens the PostgreSQL and MySQL databases, not Redis.</p>
+    <p class="lead">Redis runs as Memurai, which is Redis-compatible. The free edition stops every 10 days, and you start it again from Khidmat.</p>
+  </div>
+</section>
+
+<section class="sec" id="fit">
+  <div class="plate">
+    <div class="fit">
+      <h2>Will it work for me?</h2>
+      <div>
+        <h3>Yes, on 64-bit Windows 11 or 10</h3>
+        <p>Windows 10 from version 1809. You need winget, part of App Installer in the Microsoft Store, and about 3 GB free for PostgreSQL's first install.</p>
+      </div>
+      <div>
+        <h3>Not on a Mac, and not on Linux yet</h3>
+        <p>Linux is planned for 0.2. Khidmat can't run two versions of one database side by side.</p>
+      </div>
+      <div>
+        <h3>For local work only</h3>
+        <p>Services that Khidmat installs listen on 127.0.0.1 only. PostgreSQL's login is <code>postgres / postgres</code>, MySQL's is <code>root / root</code>, and Redis has none.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="sec inst" id="install">
+  <div>
+    <h2>Install Khidmat</h2>
+    <p class="lead">It installs for you only and needs no admin rights.</p>
+    <div class="act"><a class="btn big" href="https://github.com/MrErrorSan/khidmat/releases/download/v0.0.1/Khidmat-Setup-0.0.1.exe">Download for Windows</a><small>Free. Version 0.0.1, a&nbsp;test release, 6&nbsp;MB.</small></div>
+    <p class="more"><a href="https://github.com/MrErrorSan/khidmat/releases">All releases</a></p>
+    <details><summary>Build it from source</summary><p>With Rust 1.100, in the project's folder:</p><pre tabindex="0">cargo build --release</pre></details>
+  </div>
+  <div class="warn">
+    <h3>Windows may warn you first</h3>
+    <p class="lead">The setup isn't code-signed yet. Choose More info, then Run anyway.</p>
+    <div class="two">
+      <div class="ss" role="img" aria-label="The Windows protected your PC message, with More info circled.">
+        <b>Windows protected your PC</b><p>Microsoft Defender SmartScreen prevented an unrecognized app from starting. Running this app might put your PC at risk.</p><p><u class="ring">More info</u></p><p class="row"><span>Don't run</span></p>
+      </div>
+      <div class="ss" role="img" aria-label="The same message after More info, with Run anyway circled.">
+        <b>Windows protected your PC</b><p>Microsoft Defender SmartScreen prevented an unrecognized app from starting. Running this app might put your PC at risk.</p><p>App: Khidmat-Setup-0.0.1.exe<br>Publisher: Unknown publisher</p><p class="row"><span class="ring">Run anyway</span><span>Don't run</span></p>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+<footer class="dark">
+  <div class="word"><img src="favicon.svg" width="44" height="44" alt=""><span lang="ur" dir="rtl">خدمت</span></div>
+  <div>
+    <p>Free software under the GPL. Khidmat (<span lang="ur" dir="rtl">خدمت</span>) is Urdu for service.</p>
+    <p><a href="https://github.com/MrErrorSan/khidmat">Source on GitHub</a>. An independent project, not affiliated with PostgreSQL, Oracle, Redis, Memurai, DBeaver, PHP or Microsoft. Their names are their owners' trademarks.</p>
+  </div>
+</footer>
+</body>
+</html>

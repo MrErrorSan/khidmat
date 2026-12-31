@@ -37,6 +37,12 @@ with login and last update. It runs as the user; one elevated helper mode does i
   build found only MySQL's binaries; Khidmat installs the rest in verification). Once installed, don't uninstall
   them while testing; use PHP 8.4 for install/uninstall cycles (plan, Verification 4).
 
+## Design work
+
+- Before any website, mock, app-window mock or logo work, read [web-design.md](.claude/rules/web-design.md) or
+  [logo.md](.claude/rules/logo.md) in full, before the first draft. When you hand the work to a subagent, tell it to read them too.
+- New looks are shown as mocks in `docs/mocks/` first. Nothing is built or published until the owner says the look is final.
+
 ## Verify
 
 - `cargo fmt --check`

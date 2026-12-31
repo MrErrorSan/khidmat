@@ -15,7 +15,7 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # The toolchain, clippy and rustfmt pinned in rust-toolchain.toml.
       - run: rustup toolchain install
       # Reuses compiled dependencies between runs; the release workflow stays uncached, so releases build clean.
@@ -38,7 +38,7 @@ jobs:
   linux:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       # thinkvision-control's Linux build packages (no libudev: Khidmat has no hardware access).

@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PostgreSQL, MySQL and Redis on Windows without Docker | Khidmat</title>
+<meta name="description" content="Turn on only the database you need. Khidmat puts a switch on PostgreSQL, MySQL and Redis on Windows. No Docker, no WSL. Free.">
+<meta name="theme-color" content="#badae7">
+<link rel="icon" href="assets/logo.svg">
+<style>
+@font-face{font-family:Golos;src:url(assets/fonts/golos-text.woff2) format("woff2");font-weight:400 900;font-display:swap}
+@font-face{font-family:Nastaliq;src:url(assets/fonts/noto-nastaliq-khidmat.woff2) format("woff2");font-display:swap}
+/* The ground is the daylight: one flat colour for each part of the working day. Plum only means "running" (and the download button).
+   --U is one app pixel on the page. --H is one hour. --tw is a bar, --p the step from one track to the next, --R the space right of the tracks. */
+:root{--ink:#14283a;--soft:#2c465b;--plum:#7d3c8f;--morning:#badae7;--noon:#d3e8ed;--late:#a9cbdc;--dusk:#7fa9c4;--night:#1d3b59;
+--U:clamp(.78px,min(100vw/1280,100svh/720),1.45px);--u:var(--U);--edge:calc(48*var(--U));--wide:calc(1184*var(--U));
+--H:calc(372*var(--U));--tw:calc(62*var(--U));--p:calc(88*var(--U));--R:calc(84*var(--U));--wg:calc(44*var(--U));
+--ww:439;--ox:0;--oy:0;--ro:217;--wr:calc(var(--R) + 2*var(--p) + var(--tw) + var(--wg))}
+*{box-sizing:border-box}
+html{scroll-padding-top:84px;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--morning);color:var(--ink);font:400 clamp(17px,calc(17*var(--U)),22px)/1.5 Golos,"Segoe UI",sans-serif}
+h1,h2,h3,p,ol,dl,dd{margin:0;padding:0}ol{list-style:none}
+h1,h2,h3{text-wrap:balance}p,dd{text-wrap:pretty}
+h2{font-weight:900;font-size:clamp(34px,calc(54*var(--U)),76px);line-height:1.06}
+h3,.h3{font-weight:800;font-size:clamp(24px,calc(30*var(--U)),42px);line-height:1.14}
+a{color:inherit;text-underline-offset:.2em;text-decoration-thickness:1.5px}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px;border-radius:2px}
+::selection{background:var(--ink);color:#fff}
+.skip{position:absolute;left:-999px;top:0;z-index:20;background:#fff;padding:12px 18px;font-weight:700}.skip:focus{left:12px;top:10px}
+.w{width:min(100% - 2*var(--edge),var(--wide));margin-inline:auto}
+header{position:sticky;top:0;z-index:10;background:var(--morning)}
+header .w{display:flex;align-items:center;height:64px;gap:28px;font-size:16px;font-weight:600;white-space:nowrap}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:20px;text-decoration:none;margin-right:auto}
+.brand img{height:30px;width:auto}
+.btn{display:inline-block;background:var(--plum);color:#fff;font-weight:700;font-size:clamp(18px,calc(19*var(--U)),26px);line-height:1.2;padding:.85em 1.3em;border-radius:6px;text-decoration:none}
+.btn:hover{background:#672f77}.btn:active{background:#552562}
+header .btn{font-size:16px;padding:.62em 1em}
+.small{font-size:clamp(15px,calc(15*var(--U)),20px);color:var(--soft)}
+
+/* the app's window, and the switch that runs on into its track */
+.win{position:relative;width:calc(var(--ww)*var(--u));height:calc(var(--h)*var(--u));border-radius:calc(8*var(--u));overflow:hidden;background:#f3f3f3;color:#1b1b1b;box-shadow:0 0 0 1px rgb(20 40 58/.28),0 calc(10*var(--u)) calc(26*var(--u)) rgb(20 40 58/.24)}
+.tb{display:flex;align-items:center;gap:calc(10*var(--u));height:calc(32*var(--u));padding-left:calc(14*var(--u));font:calc(12*var(--u))/1 "Segoe UI Variable Text","Segoe UI",sans-serif}
+.tb img{height:calc(16*var(--u));width:auto}
+.ctl{margin-left:auto;display:flex}.ctl svg{width:calc(46*var(--u));height:calc(10*var(--u));fill:none;stroke:currentColor;stroke-width:1}
+.pic{display:block;width:calc(439*var(--u));height:auto;margin:calc(var(--oy)*-1*var(--u)) 0 0 calc(var(--ox)*-1*var(--u))}
+.on{position:absolute;color:#fff;--dot:#fff calc(1.35*var(--u)),transparent calc(1.95*var(--u));clip-path:polygon(calc(10.50*var(--u)) calc(21.00*var(--u)),calc(8.45*var(--u)) calc(20.80*var(--u)),calc(6.48*var(--u)) calc(20.20*var(--u)),calc(4.67*var(--u)) calc(19.23*var(--u)),calc(3.08*var(--u)) calc(17.92*var(--u)),calc(1.77*var(--u)) calc(16.33*var(--u)),calc(0.80*var(--u)) calc(14.52*var(--u)),calc(0.20*var(--u)) calc(12.55*var(--u)),calc(0.00*var(--u)) calc(10.50*var(--u)),calc(0.20*var(--u)) calc(8.45*var(--u)),calc(0.80*var(--u)) calc(6.48*var(--u)),calc(1.77*var(--u)) calc(4.67*var(--u)),calc(3.08*var(--u)) calc(3.08*var(--u)),calc(4.67*var(--u)) calc(1.77*var(--u)),calc(6.48*var(--u)) calc(0.80*var(--u)),calc(8.45*var(--u)) calc(0.20*var(--u)),calc(10.50*var(--u)) calc(0.00*var(--u)),100% 0,100% 100%,calc(100% - var(--tw)) 100%,calc(100% - var(--tw)) calc(21*var(--u)));
+background:radial-gradient(circle at calc(30.5*var(--u)) calc(10.5*var(--u)),#fff calc(6.7*var(--u)),transparent calc(7.3*var(--u))),radial-gradient(circle at calc(64*var(--u)) calc(10.5*var(--u)),var(--dot)),radial-gradient(circle at calc(68.5*var(--u)) calc(10.5*var(--u)),var(--dot)),radial-gradient(circle at calc(73*var(--u)) calc(10.5*var(--u)),var(--dot)),var(--plum)}
+.on span{position:sticky;top:76px;margin-left:auto;width:var(--tw);display:flex;align-items:center;writing-mode:vertical-rl;padding:calc(26*var(--u)) 0 14px;font-weight:800;line-height:1;font-size:calc(var(--tw)*.52)}
+.track{position:absolute;width:2px;background:var(--ink);right:calc(var(--R) + (2 - var(--i))*var(--p) + var(--tw)/2 - 1px)}
+.nm{position:absolute;right:calc(var(--R) + (2 - var(--i))*var(--p) + var(--tw)/2);transform:translateX(50%);writing-mode:vertical-rl;background:var(--g,var(--morning));padding:.5em 0;font-weight:600;font-size:clamp(14px,calc(18*var(--U)),26px);line-height:1.1}
+
+/* first screen: the same day, twice, on one ruler */
+.hero{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:calc(32*var(--U));align-items:center;min-height:calc(100svh - 64px);padding-block:calc(8*var(--U)) calc(28*var(--U))}
+h1{font-weight:900;font-size:clamp(42px,calc(61*var(--U)),89px);line-height:1.03}
+.sub{font-size:clamp(19px,calc(21*var(--U)),30px);line-height:1.4;font-weight:500;margin:calc(22*var(--U)) 0 calc(28*var(--U))}
+.hero .small{margin-top:14px}
+.two{--u:calc(.85*var(--U));--hh:calc(50*var(--U));--tw:calc(40*var(--U));--p:calc(50*var(--U));--R:calc(202*var(--U));--wg:calc(26*var(--U));--h:490;
+--wr:calc(var(--R) + 2*var(--p) + var(--tw) + var(--wg));--y:calc(var(--ro)*var(--u) - 1.2*var(--hh));
+margin:0;position:relative;width:calc(741*var(--U));height:calc(var(--y) + 9*var(--hh) + 46*var(--U))}
+.two .win{position:absolute;right:var(--wr);top:0}
+.kh .track{top:var(--y);height:calc(9*var(--hh))}
+.kh .nm{top:calc(var(--y) + var(--a)*var(--hh))}
+.kh .on{top:calc(var(--ro)*var(--u) - 10.5*var(--u));height:calc(2.8*var(--hh) + 10.5*var(--u));right:calc(var(--R) + var(--p));width:calc(var(--wr) + var(--sw)*var(--u) - var(--R) - var(--p))}
+:root{--sw:108.5}
+.hd{position:absolute;bottom:calc(100% - var(--y) + 12*var(--U));width:calc(2*var(--p) + var(--tw));font-size:clamp(15px,calc(16.5*var(--U)),24px);line-height:1.22;font-weight:500}
+.hd b{display:block;font-weight:800;font-size:1.12em}
+.kh .hd{right:var(--R)}.us .hd{right:0}
+.hrs{position:absolute;top:var(--y);height:calc(9*var(--hh));right:calc(2*var(--p) + var(--tw));width:calc(62*var(--U));text-align:center;font-weight:700;font-size:clamp(13px,calc(15*var(--U)),21px);font-variant-numeric:tabular-nums}
+.hrs span{position:absolute;inset-inline:0;top:calc(var(--n)*var(--hh));transform:translateY(-50%);line-height:1}
+.all{position:absolute;right:0;top:var(--y);height:calc(9*var(--hh));display:flex;gap:calc(var(--p) - var(--tw))}
+.all span{width:var(--tw);background:var(--plum);color:#fff;writing-mode:vertical-rl;display:flex;align-items:center;padding-top:.8em;font-weight:800;font-size:calc(var(--tw)*.5);line-height:1}
+.cap{position:absolute;top:calc(var(--y) + 9*var(--hh) + 16px);right:0;width:calc(342*var(--U));line-height:1.35}
+
+/* the day: every row between two hour lines is its own height, --H while there is work */
+.day{position:relative;height:calc(4*var(--H) + var(--L) + 4*var(--q));--q:calc(46*var(--U));--L:calc(330*var(--U));isolation:isolate}
+.sky{position:absolute;inset-inline:0;z-index:-2}
+.day .w{position:relative;height:100%}
+.day .track{top:0;bottom:0}
+.day .nm{top:calc(var(--a)*var(--H))}
+.hour{position:absolute;right:0;top:var(--t);width:calc(var(--R) + 2*var(--p) + var(--tw));border-top:1px solid var(--ink);z-index:-1;text-align:right;font-weight:700;font-size:clamp(15px,calc(20*var(--U)),29px);line-height:1;padding-top:.45em;font-variant-numeric:tabular-nums}
+time{display:block;font-weight:900;font-size:clamp(54px,calc(100*var(--U)),145px);line-height:1;font-variant-numeric:tabular-nums}
+.start{position:absolute;top:calc(28*var(--U));left:0;width:calc(372*var(--U))}
+.start h2{font-size:clamp(30px,calc(36*var(--U)),52px);line-height:1.1;margin-top:calc(8*var(--U))}.start p{margin-top:.6em}
+.ev{position:absolute;inset-inline:0;top:calc(var(--a)*var(--H));height:0;--h:322}
+.ev .win{position:absolute;right:var(--wr);top:calc(var(--ro)*-1*var(--u))}
+.txt{position:absolute;left:0;top:calc(-50*var(--U));width:calc(364*var(--U))}
+.txt h3{margin-top:calc(8*var(--U))}.txt p{margin-top:.6em}
+.txt time{display:flex;align-items:center;width:calc(379*var(--U));white-space:nowrap}.txt time::after{content:"";flex:1;height:2px;margin-left:calc(14*var(--U));background:var(--ink)}
+.ev .on{top:calc(-10.5*var(--u));height:calc(2.8*var(--H) + 10.5*var(--u));right:calc(var(--R) + var(--p));width:calc(var(--wr) + var(--sw)*var(--u) - var(--R) - var(--p))}
+/* off: the bar stands on a line that comes from the switch's row */
+.end{position:absolute;top:0;height:2px;background:var(--ink);right:0;width:var(--wr)}
+code,pre{font-family:Consolas,monospace}
+.url{display:block;margin-top:.9em;background:#fff;padding:.65em .8em;font-size:.94em;line-height:1.45;border-radius:4px;overflow-wrap:anywhere}
+
+.night{background:var(--night);color:#fff}
+.night :focus-visible{outline-color:#fff}
+.eve{padding-block:calc(56*var(--U)) calc(104*var(--U))}
+.eve h2{margin-top:.1em}.eve p{margin-top:.9em;max-width:33em}
+.split{display:grid;grid-template-columns:minmax(0,1fr) calc(439*var(--U));gap:calc(88*var(--U));align-items:center;padding-bottom:calc(120*var(--U))}
+.split>div>p{margin-top:.9em;max-width:32em}
+.names{margin:calc(34*var(--U)) 0}
+.names dt{font-weight:900;font-size:clamp(28px,calc(38*var(--U)),54px);line-height:1.1}.names dd+dt{margin-top:calc(20*var(--U))}
+.add{--h:424}
+.fit{padding-bottom:calc(120*var(--U))}
+.fit dl{display:grid;grid-template-columns:1fr 1fr;gap:calc(36*var(--U)) calc(88*var(--U));margin-top:calc(40*var(--U))}
+.fit dt{font-weight:800;font-size:1.3em;line-height:1.25}.fit dd{margin-top:.35em;max-width:30em}
+.inst{padding-block:calc(56*var(--U)) calc(104*var(--U))}
+.inst time small{font-size:.4em;font-weight:800;margin-left:.35em}
+.inst .cols{display:grid;grid-template-columns:calc(430*var(--U)) minmax(0,1fr);gap:calc(72*var(--U));align-items:start}
+.inst .btn{font-size:clamp(20px,calc(24*var(--U)),34px)}
+.inst h2{margin:.1em 0 .45em}
+.inst .small{margin-top:14px}.need{margin-bottom:1.3em;font-weight:500;font-size:1.12em;line-height:1.4}
+details{margin-top:1.8em}summary{cursor:pointer;font-weight:700}details p{margin-top:.6em}
+pre{margin:.7em 0 0;background:#fff;padding:.7em .9em;border-radius:4px;font-size:.94em;overflow-x:auto}
+.warn{max-width:30em;margin:.5em 0 1.3em}
+.dlg{display:grid;grid-template-columns:1fr 1fr;gap:calc(16*var(--U))}
+.dlg div{background:#0063b1;color:#fff;font:clamp(13px,calc(14*var(--U)),20px)/1.45 "Segoe UI",sans-serif;padding:calc(24*var(--U));min-height:calc(282*var(--U));display:flex;flex-direction:column}
+.dlg b{font-weight:400;font-size:1.45em;line-height:1.2;margin-bottom:.7em}
+.dlg u{align-self:flex-start;margin-top:1em}
+.dlg .bt{margin-top:auto;display:flex;gap:10px;justify-content:flex-end}.dlg .bt i{font-style:normal;border:2px solid #fff;padding:.35em 1em}
+.dlg .hit{background:#fff;color:#003e70;font-weight:600;padding:.3em .6em}
+footer{background:var(--noon);padding-block:calc(40*var(--U))}
+footer .w{display:grid;grid-template-columns:auto minmax(0,1fr);gap:calc(64*var(--U));align-items:center}
+.ur{font:400 calc(60*var(--U))/2.1 Nastaliq,serif}
+footer p+p{margin-top:.5em}
+.ph{display:none}
+
+/* narrower than a small laptop: words above the window, tracks beside it, the two days one under the other */
+@media(max-width:1000px){
+:root{--edge:24px;--wide:100%;--tw:40px;--p:50px;--R:48px;--U:1px;--u:min(calc((100vw - 252px)/318),1.5px);--wg:calc(100vw - 236px - 318*var(--u));--H:calc(385px + 115*var(--u))}
+.kh,.ev{--ww:318;--ox:57;--oy:94;--ro:91;--h:182;--sw:44.5}
+.kh .tb,.ev .tb{display:none}.kh .win,.ev .win{border-radius:4px;box-shadow:0 0 0 1px rgb(20 40 58/.3)}
+.ev.db{--ox:6;--oy:0;--ro:185;--h:276}.on{--dot:transparent 0,transparent 0}
+body{font-size:17px}h1{font-size:60px}h2{font-size:44px}
+.hero{display:block;min-height:0;padding-block:20px 64px}
+.two{--u:min(calc((100vw - 204px)/318),1.5px);--hh:40px;--tw:40px;--p:50px;--R:0px;--wg:calc(100vw - 188px - 318*var(--u));width:auto;height:auto;margin-top:36px}
+.kh{position:relative;--wr:calc(140px + var(--wg));--y:calc(var(--ro)*var(--u) - 1.2*var(--hh));height:calc(var(--y) + 9*var(--hh))}
+.kh .hd{bottom:auto;left:0;right:auto;top:calc(var(--h)*var(--u) + 20px);width:calc(100% - var(--wr))}
+.hd{font-size:20px}.hd b{font-size:26px}
+.us{position:relative;height:calc(9*var(--hh));margin-top:56px;--y:0px;--tw:64px;--p:74px}
+.us .all{right:auto;left:0}.us .all span{font-size:22px}
+.us .hrs{right:auto;left:calc(2*var(--p) + var(--tw));width:64px;font-size:15px}
+.us .hd{bottom:auto;top:0;right:auto;left:calc(2*var(--p) + var(--tw) + 84px);width:auto}
+.cap{position:static;width:auto;margin-top:22px}
+.hour{font-size:15px}
+.start{width:auto;right:var(--wr);top:24px}
+.txt{top:auto;bottom:calc(var(--ro)*var(--u) + 16px);left:0;width:calc(var(--ww)*var(--u))}
+.txt time{display:block;width:auto;font-size:64px}.txt time::after{content:none}.txt h3{margin-top:2px;font-size:27px}.txt p{margin-top:.35em}
+.url{margin-top:.5em}
+.day{--q:30px;--L:calc(130*var(--u) + 110px)}
+.split,.inst .cols{grid-template-columns:minmax(0,1fr);gap:44px}
+.eve{padding-block:44px 72px}.split,.fit{padding-bottom:80px}.inst{padding-block:44px 72px}
+.add{--u:min(1.2px,calc((100vw - 48px)/439))}
+}
+@media(max-width:760px){header a.dk{display:none}}
+/* phones: only the service rows, large enough to read */
+@media(max-width:640px){
+:root{--edge:10px;--tw:18px;--p:15px;--R:0px;--u:min(calc((100vw - 72px)/318),1.5px);--wg:calc(100vw - 68px - 318*var(--u));--H:calc(345px + 80*var(--u))}
+header .w{height:58px;gap:12px;font-size:15px}.brand img{height:27px}.brand{gap:8px;font-size:19px}header .btn{font-size:15px;padding:.6em .8em}
+.dk{display:none}.ph{display:inline}
+h1{font-size:clamp(36px,11.4vw,48px)}h2{font-size:35px}
+.hero{padding-block:14px 52px}.sub{font-size:18px;margin:12px 0 18px}.hero .small{margin-top:10px}
+.two{--u:min(calc((100vw - 72px)/318),1.5px);--hh:32px;--tw:18px;--p:15px;--R:0px;--wg:calc(100vw - 68px - 318*var(--u));margin-top:26px}
+.kh{--wr:calc(48px + var(--wg))}
+.hd{font-size:18px}.hd b{font-size:23px}.kh .hd{top:calc(var(--h)*var(--u) + 14px)}
+.us{margin-top:36px;--tw:44px;--p:51px}.us .all span{font-size:19px}.us .hrs{width:58px;font-size:14px}.us .hd{left:calc(2*var(--p) + var(--tw) + 66px)}
+.on span{font-size:14px;top:66px}.nm{font-size:13px}.hour{font-size:0;padding:0}
+.start h2{font-size:31px}.start time,.txt time,.eve time,.inst time{font-size:54px}
+.txt h3{font-size:23px}.txt p{font-size:16px;line-height:1.42}.url{font-size:14px}
+.add{--u:min(calc((100vw - 20px)/367),1.5px);--ww:367;--ox:55;--oy:54;--h:314;border-radius:4px}.add .tb{display:none}
+.fit dl{grid-template-columns:1fr;gap:24px;margin-top:26px}
+.dlg{grid-template-columns:1fr}.dlg div{min-height:200px;font-size:14px}
+footer .w{grid-template-columns:minmax(0,1fr);gap:8px}.ur{font-size:46px;justify-self:start}
+}
+@media(max-width:380px){:root{--H:485px}.us .hd b{font-size:20px}}
+</style>
+</head>
+<body>
+<a class="skip" href="#install">Skip to install</a>
+<header><div class="w"><a class="brand" href="#top"><img src="assets/logo.svg" width="30" height="30" alt="">Khidmat</a><a href="#fit">Will it work?</a><a class="dk" href="#install">Install</a><a class="dk" href="https://github.com/MrErrorSan/khidmat">GitHub</a><a class="btn" href="https://github.com/MrErrorSan/khidmat/releases/download/v0.0.1/Khidmat-Setup-0.0.1.exe">Download<span class="dk"> for Windows</span></a></div></header>
+<main id="top">
+<section class="hero w">
+<div><h1>Turn on only the database you need</h1>
+<p class="sub">PostgreSQL, MySQL and Redis on Windows, each with a switch. <span style="white-space:nowrap">No Docker, no WSL.</span></p>
+<a class="btn" href="https://github.com/MrErrorSan/khidmat/releases/download/v0.0.1/Khidmat-Setup-0.0.1.exe">Download for Windows</a>
+<p class="small">Free. Version 0.0.1, a test release, 6 MB.</p></div>
+<figure class="two">
+<div class="kh"><div class="win "><div class="tb"><img src="assets/logo.svg" alt=""><span>Khidmat</span><span class="ctl" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="M0 5.5h10"/></svg><svg viewBox="0 0 10 10"><rect x=".5" y=".5" width="9" height="9" rx="1.2"/></svg><svg viewBox="0 0 10 10"><path d="M.4.4l9.2 9.2M9.6.4L.4 9.6"/></svg></span></div><img class="pic" src="assets/app/mysql-on-light.webp" width="878" height="1115" alt="Khidmat’s window: MySQL is running and its switch is on. PostgreSQL and Redis are stopped." fetchpriority="high"></div>
+<p class="hd"><b>With Khidmat</b>MySQL runs from 10:12 to 13:00</p>
+<div aria-hidden="true"><i class="track" style="--i:0"></i><i class="track" style="--i:1"></i><i class="track" style="--i:2"></i><span class="nm" style="--i:0;--a:4.3">PostgreSQL</span><span class="nm" style="--i:1;--a:4.3">MySQL</span><span class="nm" style="--i:2;--a:4.3">Redis</span><div class="on"></div></div></div>
+<div class="us"><p class="hd"><b>The usual way</b>all three run all day</p>
+<div class="hrs" aria-hidden="true"><span style="--n:0">9:00</span><span style="--n:1">10:00</span><span style="--n:2">11:00</span><span style="--n:3">12:00</span><span style="--n:4">13:00</span><span style="--n:5">14:00</span><span style="--n:6">15:00</span><span style="--n:7">16:00</span><span style="--n:8">17:00</span><span style="--n:9">18:00</span></div>
+<div class="all" aria-hidden="true"><span>PostgreSQL</span><span>MySQL</span><span>Redis</span></div></div>
+<figcaption class="cap small">An example day: one project, on MySQL.</figcaption>
+</figure>
+</section>
+
+<section class="day" id="day" aria-label="The day with Khidmat, from 9:00">
+<div class="sky" style="top:calc(3*var(--H));height:calc(var(--H) + var(--L));background:var(--noon)"></div>
+<div class="sky" style="top:calc(4*var(--H) + var(--L));height:calc(2*var(--q));background:var(--late)"></div><div class="sky" style="top:calc(4*var(--H) + var(--L) + 2*var(--q));height:calc(2*var(--q));background:var(--dusk)"></div>
+<div class="w">
+<div aria-hidden="true">
+<div class="hour" style="--t:calc(0*var(--H))">9:00</div><div class="hour" style="--t:calc(1*var(--H))">10:00</div><div class="hour" style="--t:calc(2*var(--H))">11:00</div><div class="hour" style="--t:calc(3*var(--H))">12:00</div><div class="hour" style="--t:calc(4*var(--H))">13:00</div><div class="hour" style="--t:calc(4*var(--H) + var(--L) + 0*var(--q))">14:00</div><div class="hour" style="--t:calc(4*var(--H) + var(--L) + 1*var(--q))">15:00</div><div class="hour" style="--t:calc(4*var(--H) + var(--L) + 2*var(--q))">16:00</div><div class="hour" style="--t:calc(4*var(--H) + var(--L) + 3*var(--q))">17:00</div>
+<i class="track" style="--i:0"></i><span class="nm" style="--i:0;--a:.2">PostgreSQL</span><span class="nm" style="--i:0;--a:4.2;--g:var(--noon)">PostgreSQL</span><i class="track" style="--i:1"></i><span class="nm" style="--i:1;--a:.2">MySQL</span><span class="nm" style="--i:1;--a:4.2;--g:var(--noon)">MySQL</span><i class="track" style="--i:2"></i><span class="nm" style="--i:2;--a:.2">Redis</span><span class="nm" style="--i:2;--a:4.2;--g:var(--noon)">Redis</span>
+</div>
+<div class="start"><time>9:00</time><h2>With Khidmat, nothing starts by itself</h2><p>The PC is on. All three databases are installed, and all three are off.</p></div>
+<ol>
+<li class="ev" style="--a:1.2"><div class="txt"><time>10:12</time><h3>Need MySQL? Switch it on.</h3><p>You open shop_local, so you switch on its database. The other two stay off.</p></div><div class="win "><div class="tb"><img src="assets/logo.svg" alt=""><span>Khidmat</span><span class="ctl" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="M0 5.5h10"/></svg><svg viewBox="0 0 10 10"><rect x=".5" y=".5" width="9" height="9" rx="1.2"/></svg><svg viewBox="0 0 10 10"><path d="M.4.4l9.2 9.2M9.6.4L.4 9.6"/></svg></span></div><img class="pic" src="assets/app/mysql-on-light.webp" width="878" height="1115" alt="MySQL’s switch is on. PostgreSQL and Redis are stopped." loading="lazy" decoding="async"></div><div class="on" aria-hidden="true"><span>MySQL</span></div></li>
+<li class="ev db" style="--a:2.5"><div class="txt"><time>11:30</time><h3>Copy its URL into your project</h3><p>Click MySQL to see its databases. Open one in DBeaver, or copy its URL:</p><code class="url">mysql://root:root@<wbr>127.0.0.1:3306/<wbr>shop_local</code></div><div class="win "><div class="tb"><img src="assets/logo.svg" alt=""><span>Khidmat</span><span class="ctl" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="M0 5.5h10"/></svg><svg viewBox="0 0 10 10"><rect x=".5" y=".5" width="9" height="9" rx="1.2"/></svg><svg viewBox="0 0 10 10"><path d="M.4.4l9.2 9.2M9.6.4L.4 9.6"/></svg></span></div><img class="pic" src="assets/app/mysql-dbs-copied-light.webp" width="878" height="1115" alt="MySQL’s databases in Khidmat: laravel_app, shop_local, marked Copied, and wordpress." loading="lazy" decoding="async"></div></li>
+<li class="ev" style="--a:4"><div class="txt"><time>13:00</time><h3>Switch it off when you’re done</h3><p>One at a time, or Stop all. From the tray too.</p></div><i class="end" aria-hidden="true"></i><div class="win "><div class="tb"><img src="assets/logo.svg" alt=""><span>Khidmat</span><span class="ctl" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="M0 5.5h10"/></svg><svg viewBox="0 0 10 10"><rect x=".5" y=".5" width="9" height="9" rx="1.2"/></svg><svg viewBox="0 0 10 10"><path d="M.4.4l9.2 9.2M9.6.4L.4 9.6"/></svg></span></div><img class="pic" src="assets/app/all-off-light.webp" width="878" height="1115" alt="MySQL’s switch is off, and nothing is running." loading="lazy" decoding="async"></div></li>
+</ol>
+</div>
+</section>
+
+<div class="night">
+<section class="eve w"><time>18:00</time><h2>Nothing is running</h2><p>PostgreSQL and Redis never started today. Khidmat itself waits in the tray, using about 14 MB of memory.</p></section>
+<section class="split w">
+<div><h2>One button installs each database</h2>
+<dl class="names">
+<dt>PostgreSQL 18</dt><dd>With pgvector built for you. Port 5432.</dd>
+<dt>MySQL 8.4 LTS</dt><dd>Port 3306.</dd>
+<dt>Redis</dt><dd>As Memurai Developer, which is Redis-compatible. Port 6379.</dd></dl>
+<p>Windows asks for permission once for each install. You can also add PHP 8.4 with Composer, and DBeaver Community to open PostgreSQL and MySQL databases.</p></div>
+<div class="win add"><div class="tb"><img src="assets/logo.svg" alt=""><span>Khidmat</span><span class="ctl" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="M0 5.5h10"/></svg><svg viewBox="0 0 10 10"><rect x=".5" y=".5" width="9" height="9" rx="1.2"/></svg><svg viewBox="0 0 10 10"><path d="M.4.4l9.2 9.2M9.6.4L.4 9.6"/></svg></span></div><img class="pic" src="assets/app/add-light.webp" width="878" height="1115" alt="Khidmat’s Add services and tools page, with an Install button beside each service that isn’t installed yet." loading="lazy" decoding="async"></div>
+</section>
+<section class="fit w" id="fit"><h2>Will it work for me?</h2>
+<dl>
+<div><dt>Yes, on Windows 11 and 10</dt><dd>64-bit. Windows 10 needs version 1809 or later. Both need winget, which comes with “App Installer” from the Microsoft Store.</dd></div>
+<div><dt>Not on Mac or Linux</dt><dd>Linux is planned for 0.2. Mac isn’t planned.</dd></div>
+<div><dt>PostgreSQL needs about 3 GB free</dt><dd>pgvector is built with Visual Studio Build Tools, installed once.</dd></div>
+<div><dt>One version of each database</dt><dd>Two versions can’t run side by side.</dd></div>
+<div><dt>For local work only</dt><dd>Every service listens on 127.0.0.1 only.</dd></div>
+<div><dt>The logins are dev defaults</dt><dd>PostgreSQL is <code>postgres</code> / <code>postgres</code>, MySQL is <code>root</code> / <code>root</code>, and Redis has no password.</dd></div>
+<div><dt>Redis stops every 10 days</dt><dd>Memurai’s free edition does that. Start it again from Khidmat.</dd></div>
+<div><dt>Quitting leaves services running</dt><dd>Switch them off first if you want them off.</dd></div>
+</dl></section>
+</div>
+
+<section class="inst w" id="install"><div class="cols">
+<div><time>9:00<small>tomorrow</small></time><h2>Install Khidmat</h2><p class="need">It installs for you only and needs no admin rights.</p>
+<a class="btn" href="https://github.com/MrErrorSan/khidmat/releases/download/v0.0.1/Khidmat-Setup-0.0.1.exe">Download for Windows</a>
+<p class="small">Free. Version 0.0.1, a test release, 6 MB. <a href="https://github.com/MrErrorSan/khidmat/releases">All releases</a></p>
+<details><summary>Build it from source</summary><p>With Rust 1.100, in the project’s folder:</p><pre tabindex="0">cargo build --release</pre></details></div>
+<div><h3>Windows may warn you first</h3><p class="warn">The setup isn’t code-signed yet. Click the two marked places: More info, then Run anyway.</p>
+<div class="dlg" role="img" aria-label="Two Windows dialogs titled Windows protected your PC. More info is marked in the first, Run anyway in the second.">
+<div><b>Windows protected your PC</b>Microsoft Defender SmartScreen prevented an unrecognized app from starting. Running this app might put your PC at risk.<u class="hit">More info</u><span class="bt"><i>Don’t run</i></span></div>
+<div><b>Windows protected your PC</b><span>App: Khidmat-Setup-0.0.1.exe</span><span>Publisher: Unknown publisher</span><span class="bt"><i class="hit">Run anyway</i><i>Don’t run</i></span></div>
+</div></div>
+</div></section>
+</main>
+<footer><div class="w"><span class="ur" lang="ur" dir="rtl">خدمت</span><div>
+<p><b>Khidmat is Urdu for service.</b> Free software under the GPL. <a href="https://github.com/MrErrorSan/khidmat">Source on GitHub</a></p>
+<p class="small">An independent project, not affiliated with PostgreSQL, Oracle, Redis, Memurai, DBeaver, PHP or Microsoft. Their names are their owners’ trademarks.</p></div></div></footer>
+</body>
+</html>

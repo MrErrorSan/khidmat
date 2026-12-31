@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PostgreSQL, MySQL and Redis on Windows without Docker | Khidmat</title>
+<meta name="description" content="Databases that don’t start with Windows. Khidmat installs PostgreSQL, MySQL and Redis on Windows and gives each one a switch. No Docker, no WSL. Free software.">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+<script>if(!matchMedia('(prefers-reduced-motion:reduce)').matches)document.documentElement.classList.add('move')</script>
+<style>
+/* Ground: plain white, text tinted with the logo's plum. Plum means "on", and marks the download button as the app marks its
+   own Install buttons. The one dark area is the install section, in #202020, the app's own dark window colour. */
+@font-face{font-family:Golos;src:url(assets/fonts/golos-text.woff2) format("woff2");font-weight:400 900;font-display:swap}
+@font-face{font-family:Nastaliq;src:url(assets/fonts/noto-nastaliq-khidmat.woff2) format("woff2");font-display:swap}
+:root{--ink:#1d1420;--soft:#5d5361;--rule:#dcd7de;--on:#7d3c8f;--dark:#202020;--gap:clamp(76px,8.6vw,136px);--in:clamp(32px,3.6vw,56px);--paper:#fff;--bar:60px;--m:max(5vw,calc((100vw - 1640px)/2));color-scheme:light}
+*{box-sizing:border-box;margin:0}
+html{scroll-padding-top:var(--bar);-webkit-text-size-adjust:100%}
+body{font:400 18px/1.5 Golos,"Segoe UI",sans-serif;color:var(--ink);background:var(--paper);overflow-x:clip}
+a{color:inherit;text-decoration-thickness:1px;text-underline-offset:.2em}a:hover{text-decoration-thickness:2px}
+:focus-visible{outline:3px solid currentColor;outline-offset:4px}
+::selection{background:var(--ink);color:#fff}
+h1,h2{font-weight:800;letter-spacing:-.01em;line-height:1;text-wrap:balance}
+p{text-wrap:pretty}
+code,pre{font-family:Consolas,monospace}
+.jump{position:absolute;left:var(--m);top:-80px;z-index:20;background:var(--ink);color:#fff;padding:.6rem 1rem}.jump:focus{top:8px}
+.top{position:sticky;top:0;z-index:10;height:var(--bar);padding:0 var(--m);display:flex;align-items:center;gap:1.9rem;background:var(--paper);font-size:16px;font-weight:500}
+.top .name img{width:30px;height:30px}.top .name{display:flex;align-items:center;gap:.6rem;margin-right:auto;font-weight:800;font-size:20px;text-decoration:none}
+.top a{padding:.4rem 0}
+.btn{display:inline-block;background:var(--on);color:#fff;font-weight:700;font-size:clamp(18px,1.42vw,26px);line-height:1.2;padding:.85em 1.3em;text-decoration:none;border-radius:4px}.btn:hover{background:#6c317c}.btn:active{background:#5a2768}
+.top .btn{font-size:16px;padding:.55rem 1rem}
+.btn:focus-visible{outline-color:var(--ink)}.inst .btn:focus-visible{outline-color:#fff}.jump:focus-visible{outline-offset:-6px}
+.get{font-size:clamp(16px,1.2vw,21px);color:var(--soft)}.get span{display:block;margin-top:.9em}
+
+/* A window. --u is one of the app's own pixels. */
+.win{position:relative;width:calc(440*var(--u));height:calc(322*var(--u));border-radius:calc(8*var(--u));background:#f3f3f3;color:#1b1b1b;overflow:hidden;box-shadow:0 0 0 1px #00000026,0 calc(10*var(--u)) calc(28*var(--u)) #1d142029;font-family:"Segoe UI Variable Text","Segoe UI",sans-serif;font-size:calc(12*var(--u));line-height:1.35}
+.win>img{position:absolute;left:0;top:calc(32*var(--u));width:100%;height:auto;display:block}
+.tb{position:relative;display:flex;align-items:center;gap:calc(9*var(--u));height:calc(32*var(--u));padding-left:calc(12*var(--u));font:calc(12*var(--u))/1 "Segoe UI",sans-serif}
+.tb>img,.tb>svg{width:calc(16*var(--u));height:calc(16*var(--u))}
+.ctl{margin-left:auto;display:flex}.ctl svg{width:calc(46*var(--u));height:calc(10*var(--u));fill:none;stroke:currentColor;stroke-width:1}
+.win.dark{background:#202020;color:#fff;box-shadow:0 0 0 1px #ffffff2e}
+/* Windows' own Services list */
+.svc{background:#fff}.svc .tb{background:#f3f3f3}
+.menu{display:flex;gap:calc(16*var(--u));padding:0 calc(12*var(--u));height:calc(24*var(--u));align-items:center;border-bottom:1px solid #e3e3e3}
+.loc{display:flex;align-items:center;gap:calc(6*var(--u));height:calc(26*var(--u));padding-left:calc(10*var(--u));background:#f7f7f7;border-bottom:1px solid #dcdcdc}
+.gear,.cog{width:calc(14*var(--u));height:calc(14*var(--u));flex:none}.cog{width:calc(11*var(--u));height:calc(11*var(--u));margin-right:calc(5*var(--u));vertical-align:-10%}
+.list{width:100%;table-layout:fixed;border-collapse:collapse;font-size:calc(12*var(--u));text-align:left}
+.list th,.list td{height:calc(26.6*var(--u));padding:0 calc(6*var(--u));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:400}
+.list th{height:calc(24*var(--u));border-right:1px solid #e5e5e5;border-bottom:1px solid #e5e5e5}
+.list th:nth-child(1){width:42%}.list th:nth-child(3){width:15.5%}.list th:nth-child(4){width:20.5%}
+.list td{transition:color .3s}
+.dim .list tr:not(.db) td,.still .list tr:not(.db) td{color:#767676}.dim .list tr:not(.db) .cog,.still .list tr:not(.db) .cog{opacity:.55}
+.dim .list .db td,.still .list .db td{font-weight:700}
+.mnu{position:absolute;z-index:2;left:calc(208*var(--u));top:calc(236*var(--u));width:calc(208*var(--u));height:calc(105*var(--u));border-radius:calc(7*var(--u));overflow:hidden;box-shadow:0 0 0 1px #0000001f,0 calc(6*var(--u)) calc(14*var(--u)) #1d142030}
+.mnu img{position:absolute;left:calc(-208*var(--u));top:calc(-204*var(--u));width:calc(440*var(--u));height:auto}
+.note{background:#fff;color:#1b1b1b;border-radius:8px;overflow:hidden;box-shadow:0 0 0 1px #00000026,0 12px 32px #1d142033;--u:1px;font-family:"Segoe UI",sans-serif}
+.note .tb{background:#f3f3f3}
+.note pre{font-size:clamp(13px,1.06vw,20px);line-height:1.75;padding:.9em 1.1em 1.5em;white-space:pre-wrap;overflow-wrap:anywhere}
+.caret{display:inline-block;width:1px;height:1.15em;background:#111;vertical-align:-.2em}
+.pre{margin-right:-1px;visibility:hidden}
+.ptr{position:absolute;left:calc(var(--x)*var(--u));top:calc(var(--y)*var(--u));width:calc(17*var(--u));height:auto;filter:drop-shadow(0 1px 1px #0005)}
+
+/* First screen: the headline across the page, the window under it, cut by the bottom edge. */
+.stage{position:relative;height:calc(100svh - var(--bar));min-height:480px;overflow:hidden;overflow:clip;--h:min(7.35vw,16.2svh,134px);--u:min(calc((100svh - var(--bar) - 2*var(--h) - 70px)/310),calc(54vw/440),2px)}
+.hello{height:100%;padding:18px var(--m) 0;display:grid;grid-template:auto 1fr/auto minmax(0,1fr);column-gap:calc(3vw + 12px)}
+h1{grid-column:1/-1;font-size:var(--h);font-weight:900;letter-spacing:-.01em;margin-left:-.03em;padding-bottom:46px;white-space:nowrap}
+.slot{width:calc(440*var(--u));height:calc(322*var(--u))}
+.pitch p{font-size:clamp(20px,2.05vw,34px);line-height:1.28;font-weight:500;margin:-.25em 0 1.3em;max-width:19em}
+.l{opacity:0;transition:opacity 0s .16s}.l.on{opacity:1;z-index:1;transition:opacity .13s}
+.steps,.steps li{list-style:none;padding:0}
+.say h2{font-size:min(4.7vw,9.3svh,90px)}
+.say p{font-size:clamp(18px,1.6vw,26px);line-height:1.42;color:var(--soft);margin-top:1em;max-width:25em}
+
+.move .story{height:430svh}
+.move .stage{position:sticky;top:var(--bar)}
+.move .still{display:none}
+.move .slot .win{transform-origin:0 0}
+.live{position:absolute;left:0;top:0;transform-origin:0 0;visibility:hidden}
+.move .stage>.ptr{left:0;top:0;width:auto;height:30px;z-index:6;opacity:0;transition:opacity .15s}
+.rip{position:absolute;left:0;top:0;width:0;height:0;z-index:5;pointer-events:none}
+.rip::after{content:"";position:absolute;left:-26px;top:-26px;width:52px;height:52px;border-radius:50%;border:3px solid var(--ink);opacity:0}
+.rip.go::after{animation:rip .5s ease-out}@keyframes rip{0%{transform:scale(.2);opacity:.9}100%{transform:scale(1);opacity:0}}
+.move .steps li{position:absolute;opacity:0;visibility:hidden;transition:opacity .14s,visibility 0s .14s}
+.move .steps li.on{opacity:1;visibility:visible;transition:opacity .2s .1s}
+/* What runs now, in type across the page: heavy and plum is on, light is off. */
+.now{position:absolute;display:grid;grid-template-columns:2.37fr 1.52fr 1fr;opacity:0;visibility:hidden;font-size:min(6.75vw,13.5svh,123px);line-height:1;letter-spacing:-.01em}
+.now div{color:var(--soft);font-weight:400;transition:font-weight .22s,color .22s;white-space:nowrap}
+.now .is{color:var(--on);font-weight:900}.now span{display:block;font-size:max(16px,.2em);line-height:1.2;margin-top:.35em;letter-spacing:0;font-weight:500}
+.playing .now{opacity:1;visibility:visible;transition:opacity .2s}
+.quick :is(.live,.app){transition:opacity .16s}
+.over{position:absolute;right:var(--m);bottom:14px;z-index:4;font-size:15px;color:var(--soft);padding:.3rem 0;opacity:0;visibility:hidden}
+.playing .over{opacity:1;visibility:visible}.over:focus{opacity:1;visibility:visible}
+html:not(.move) :is(.live,.now,.over,.rip,.stage>.ptr){display:none}
+
+/* Still pictures, without motion or JavaScript */
+.still>.ptr{z-index:3}.still .caret{display:none}
+html:not(.move) .steps li{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:calc(3vw + 24px);padding:0 var(--m) var(--gap)}
+html:not(.move) .steps{padding-top:var(--gap)}
+html:not(.move) .still{grid-area:1/1;position:relative;--u:clamp(.8px,.108vw,1.7px)}
+html:not(.move) .still .win{box-shadow:0 0 0 1px #00000026}
+html:not(.move) .say{grid-area:1/2}
+html:not(.move) .still .note{position:absolute;left:calc(100% + 3vw + 24px);bottom:0;width:min(37vw,620px)}
+
+section.sec{padding:var(--gap) var(--m) 0}
+.sec>h2,.inst h2{font-size:clamp(40px,6vw,104px);margin-left:-.03em}
+/* What it installs */
+.adds{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 clamp(40px,7vw,130px);margin-top:var(--in)}
+.adds .win{--u:clamp(.8px,.088vw,1.45px);height:calc(424*var(--u));align-self:start}
+.adds dl>div{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:1.1rem;align-items:baseline;padding:0 0 clamp(22px,2.2vw,36px)}
+.adds dt{font-weight:800;font-size:clamp(25px,2.6vw,42px);line-height:1.15}
+.adds dd{color:var(--soft)}.adds .port{color:var(--ink);font-variant-numeric:tabular-nums}.adds .what{grid-column:1/-1}
+.after{margin-top:.4rem;max-width:36em}
+/* Will it work */
+.fit{width:100%;border-collapse:collapse;margin-top:calc(var(--in) - .95rem);text-align:left}
+.fit th,.fit td{border-top:1px solid var(--rule);padding:.95rem 1.5rem .95rem 0;vertical-align:baseline;font-weight:400}
+.fit tbody tr:first-child>*{border-top:0}.fit tbody+tbody tr:first-child>*{padding-top:calc(var(--in) + .5rem)}
+.fit th{width:35%;font-weight:600;font-size:20px;line-height:1.35}
+.fit .a{width:21%;font-size:clamp(26px,2.7vw,42px);line-height:1;font-weight:900;white-space:nowrap}
+.fit .no .a{font-weight:400}
+.fit td:last-child{color:var(--soft);padding-right:0}
+/* Install */
+.inst{background:var(--dark);color:#fff;margin-top:var(--gap);padding:var(--gap) var(--m) 0;overflow:clip}
+.inst h2{font-size:clamp(40px,9.4vw,164px);font-weight:900;white-space:nowrap;margin-left:-.03em}
+.inst{padding-bottom:var(--gap)}.inst .cols{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,7fr);gap:0 clamp(40px,5vw,96px);margin-top:var(--in)}
+.inst .lead{font-size:clamp(20px,1.9vw,30px);line-height:1.36;font-weight:500;margin-bottom:1.1em;max-width:24em}
+.inst .get,.inst p,.inst details{color:#cdcacf}.inst .lead,.inst h3{color:#fff}
+.inst .btn{background:#d2a4e2;color:#1b1b1b}.inst .btn:hover{background:#ddb8ea}.inst .btn:active{background:#c08fd1}
+.inst h3{font-size:clamp(20px,1.9vw,30px);line-height:1.25;font-weight:800;margin:0 0 .4em}
+.warn{max-width:34em}
+.smart{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:24px}
+.smart>div{position:relative;background:#0067b8;color:#fff;font:14px/1.42 "Segoe UI Variable Text","Segoe UI",sans-serif;padding:22px 24px 76px;border-radius:8px;min-height:clamp(280px,23vw,360px);font-size:clamp(14px,1.2vw,18px)}
+.smart b{display:block;font-size:1.45em;line-height:1.3;font-weight:400;margin-bottom:.5em}.smart u{text-underline-offset:3px;font-weight:600}
+.smart i .ptr{left:84%;top:60%}.get a:not(.btn){display:inline-block;padding:.15rem 0}
+.smart em{font-style:normal;display:block}
+.smart i{position:absolute;bottom:22px;right:24px;font-style:normal;border:1px solid #fff;padding:5px 14px;min-width:92px;text-align:center}.smart i+i{right:calc(24px + 7.6em)}
+.smart i.hit{background:#fff;color:#004e8c;font-weight:600}
+.smart .spot{position:relative;display:inline-block;margin-top:.7em}
+.smart .ptr{--u:1.25px;left:86%;top:55%}
+details{margin:1.6rem 0 0;max-width:34em}summary{cursor:pointer;font-weight:600;padding:.4rem 0;width:fit-content;color:#fff}
+details p{margin:.3rem 0 .7rem}details pre{font-size:17px;background:#2d2d2d;color:#fff;border-radius:4px;padding:.8rem 1rem;overflow-x:auto}
+/* Limits */
+.lim{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:0 clamp(32px,6vw,110px)}
+.lim>h2{font-size:clamp(36px,4.4vw,78px)}
+.lim p{font-size:clamp(18px,1.55vw,24px);line-height:1.48;margin-bottom:1.25em}.lim p b{font-weight:800}
+.lim table{border-collapse:collapse;margin:0 0 1.8em;width:100%;max-width:34em}.lim caption{text-align:left;font-weight:800;font-size:clamp(18px,1.55vw,24px);padding-bottom:.5em}
+.lim :is(th,td){text-align:left;padding:.4rem 1rem .55rem 0;font-weight:400}.lim thead th{color:var(--soft);font-size:16px;padding-bottom:.2rem}.lim td{font-family:Consolas,monospace}.lim td.w{font-family:inherit}
+footer{padding:calc(var(--gap)*.6) var(--m);display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:0 clamp(32px,6vw,110px);align-items:center;font-size:16px}
+footer [lang=ur]{font-family:Nastaliq,serif;font-size:clamp(56px,6.4vw,112px);line-height:1.9;display:block;text-align:left}
+footer a{display:inline-block;padding:.15rem 0}footer p{max-width:42em;margin-bottom:.8em}footer .big{font-size:clamp(20px,1.9vw,30px);font-weight:600}footer .s{color:var(--soft)}
+
+@media(max-width:959px){
+ .b{display:none}
+ :root{--bar:54px;--m:20px}
+ .top{gap:1.1rem;font-size:15px}.top :is(.hub,.in,.btn span){display:none}.top .btn{font-size:15px;padding:.45rem .85rem}
+ .stage{--h:min(10.6vw,82px);--u:calc((100vw - 12px)/440)}
+ .hello{display:flex;flex-direction:column;padding-top:14px}
+ h1{white-space:normal;padding-bottom:0;max-width:none;text-wrap:wrap}
+ .slot{order:1}.pitch{margin:18px 0 26px}
+ .now{font-size:min(11.5vw,5.5svh);grid-template-columns:none;row-gap:.12em}.now div{display:flex;align-items:baseline;gap:.4em}.now span{margin:0}.pitch p{font-size:clamp(18px,3.1vw,24px);margin:0 0 1em}
+ .slot{margin-left:calc(6px - var(--m));flex:none}
+ .btn{font-size:17px}.smart{max-width:560px}.smart b{font-size:18px}
+ .say h2{font-size:clamp(31px,6.6vw,50px)}.say p{font-size:clamp(16px,2.4vw,19px);margin-top:.6em;line-height:1.4}
+ .svc .de{display:none}.list{font-size:calc(14*var(--u))}.list th:nth-child(1){width:54%}.list th:nth-child(3){width:20%}.list th:nth-child(4){width:26%}
+ .over{bottom:8px;background:var(--paper);padding:.3rem .7rem;margin-right:-.7rem;border-radius:4px}
+ html:not(.move) .steps li{display:block}
+ html:not(.move) .say{padding-bottom:28px}
+ html:not(.move) .still{--u:min(calc((100vw - 40px)/440),1.3px)}
+ html:not(.move) .still .note{position:relative;left:0;bottom:auto;width:auto;margin:calc(34*var(--u)) 0 0}
+ .adds,.inst .cols,.lim,footer{grid-template-columns:minmax(0,1fr)}
+ .adds .win{--u:min(calc((100vw - 40px)/440),1.3px);margin-top:40px}
+ .fit,.fit tbody,.fit tr{display:block}.fit tr{display:grid;grid-template-columns:minmax(0,1fr) auto;border-top:1px solid var(--rule);padding:.85rem 0;gap:.2rem 1rem;align-items:baseline}
+ .fit tbody tr:first-child{border-top:0}.fit tbody+tbody{margin-top:1.6rem}.fit tr>*,.fit tbody tr:first-child>*,.fit tbody+tbody tr:first-child>*{border:0!important;padding:0;width:auto!important}.fit td:last-child{grid-column:1/-1}.fit td:last-child:empty{display:none}
+ .smart{margin-top:20px}.inst h3{margin-top:var(--in)}
+ .lim>h2{margin-bottom:.7em}
+}
+@media(max-width:559px){.top{gap:.8rem}.top a{white-space:nowrap}.note pre{padding:.45em 1em .7em;line-height:1.6}.smart{grid-template-columns:minmax(0,1fr)}.smart>div{min-height:0;padding-bottom:70px}}
+@media(min-width:600px) and (max-width:959px){.say p{max-width:none}.now{font-size:6.9vw;grid-template-columns:2.37fr 1.52fr 1fr}.now div{display:block}.now span{margin-top:.3em}.stage{--h:7.6vw}.b{display:inline}h1{white-space:nowrap;max-width:none}}
+@media(max-width:599px) and (max-height:700px){.move .say p{display:none}.now{font-size:6.5vw;grid-template-columns:2.37fr 1.52fr 1fr}.now div{display:block}.now span{margin-top:.2em}}
+@media(max-width:379px){.top{font-size:14px}.top .name{font-size:18px;gap:.45rem}.top .btn{font-size:14px;padding:.45rem .7rem}}
+</style>
+</head>
+<body>
+<a class="jump" href="#installs">Skip to what it installs</a>
+<header class="top"><a class="name" href="#top"><img src="assets/logo.svg" width="28" height="28" alt="">Khidmat</a><a href="#works">Will it work?</a><a class="in" href="#install">Install</a><a class="hub" href="https://github.com/MrErrorSan/khidmat">GitHub</a><a class="btn" href="https://github.com/MrErrorSan/khidmat/releases/download/v0.0.1/Khidmat-Setup-0.0.1.exe">Download<span> for Windows</span></a></header>
+<main id="top">
+<section class="story" aria-label="How it works">
+<div class="stage">
+ <div class="hello">
+  <h1>Databases that <br class="b">don’t start with Windows</h1>
+  <div class="slot"><div class="win app"><div class="tb"><img src="assets/logo.svg" width="16" height="16" alt=""><span>Khidmat</span><span class="ctl" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="M0 5.5h10"/></svg><svg viewBox="0 0 10 10"><rect x=".5" y=".5" width="9" height="9" rx="1.2"/></svg><svg viewBox="0 0 10 10"><path d="M.4.4l9.2 9.2M9.6.4L.4 9.6"/></svg></span></div><img class="l on" src="assets/app/mysql-on-light.webp" width="878" height="1115" alt="The Khidmat window: MySQL is switched on and running, PostgreSQL and Redis are stopped" data-l="mysql-on" fetchpriority="high"></div></div>
+  <div class="pitch"><p>PostgreSQL, MySQL and Redis on Windows, each with a switch. No&nbsp;Docker, no&nbsp;WSL.</p>
+   <div class="get"><a class="btn" href="https://github.com/MrErrorSan/khidmat/releases/download/v0.0.1/Khidmat-Setup-0.0.1.exe">Download for Windows</a><span>Free. Version 0.0.1, a test release, 6&nbsp;MB.</span></div></div>
+ </div>
+ <a class="over" href="#installs">Skip the demo</a>
+</div>
+<ol class="steps">
+<li><div class="say"><h2>Installed the usual way, they all start with Windows</h2><p>They run all day, whether you work on their projects or not. Turning one off means opening this list as administrator, each time.</p></div><div class="still"><div class="win svc"><div class="tb"><svg class="gear" viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.4" cy="6.4" r="3.6" fill="none" stroke="#6b7680" stroke-width="2.2"/><path d="M6.4.6v2M6.4 10.2v2M.6 6.4h2M10.2 6.4h2M2.3 2.3l1.4 1.4M9.1 9.1l1.4 1.4M10.5 2.3L9.1 3.7M3.7 9.1l-1.4 1.4" stroke="#6b7680" stroke-width="1.7"/><circle cx="11.8" cy="11.8" r="2.1" fill="none" stroke="#9aa5ae" stroke-width="1.7"/><path d="M11.8 8.4v1.2M11.8 14v1.2M8.4 11.8h1.2M14 11.8h1.2" stroke="#9aa5ae" stroke-width="1.3"/></svg><span>Services</span><span class="ctl" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="M0 5.5h10"/></svg><svg viewBox="0 0 10 10"><rect x=".5" y=".5" width="9" height="9" rx="1.2"/></svg><svg viewBox="0 0 10 10"><path d="M.4.4l9.2 9.2M9.6.4L.4 9.6"/></svg></span></div><div class="menu" aria-hidden="true"><span>File</span><span>Action</span><span>View</span><span>Help</span></div><div class="loc"><svg class="gear" viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.4" cy="6.4" r="3.6" fill="none" stroke="#6b7680" stroke-width="2.2"/><path d="M6.4.6v2M6.4 10.2v2M.6 6.4h2M10.2 6.4h2M2.3 2.3l1.4 1.4M9.1 9.1l1.4 1.4M10.5 2.3L9.1 3.7M3.7 9.1l-1.4 1.4" stroke="#6b7680" stroke-width="1.7"/><circle cx="11.8" cy="11.8" r="2.1" fill="none" stroke="#9aa5ae" stroke-width="1.7"/><path d="M11.8 8.4v1.2M11.8 14v1.2M8.4 11.8h1.2M14 11.8h1.2" stroke="#9aa5ae" stroke-width="1.3"/></svg>Services (Local)</div><table class="list"><thead><tr><th>Name</th><th class="de">Description</th><th>Status</th><th>Startup Type</th></tr></thead><tbody><tr class=db><td><svg class="cog" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="4" fill="none" stroke="#6b7680" stroke-width="2.4"/><path d="M8 1v2.4M8 12.6V15M1 8h2.4M12.6 8H15M3.1 3.1l1.6 1.6M11.3 11.3l1.6 1.6M12.9 3.1l-1.6 1.6M4.7 11.3l-1.6 1.6" stroke="#6b7680" stroke-width="1.9"/></svg>Memurai</td><td class="de">This service runs the Memurai server</td><td>Running</td><td>Automatic</td></tr><tr><td><svg class="cog" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="4" fill="none" stroke="#6b7680" stroke-width="2.4"/><path d="M8 1v2.4M8 12.6V15M1 8h2.4M12.6 8H15M3.1 3.1l1.6 1.6M11.3 11.3l1.6 1.6M12.9 3.1l-1.6 1.6M4.7 11.3l-1.6 1.6" stroke="#6b7680" stroke-width="1.9"/></svg>Microsoft Account Sign-in Assistant</td><td class="de">Enables user sign-in</td><td></td><td>Manual</td></tr><tr class=db><td><svg class="cog" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="4" fill="none" stroke="#6b7680" stroke-width="2.4"/><path d="M8 1v2.4M8 12.6V15M1 8h2.4M12.6 8H15M3.1 3.1l1.6 1.6M11.3 11.3l1.6 1.6M12.9 3.1l-1.6 1.6M4.7 11.3l-1.6 1.6" stroke="#6b7680" stroke-width="1.9"/></svg>MySQL84</td><td class="de"></td><td>Running</td><td>Automatic</td></tr><tr><td><svg class="cog" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="4" fill="none" stroke="#6b7680" stroke-width="2.4"/><path d="M8 1v2.4M8 12.6V15M1 8h2.4M12.6 8H15M3.1 3.1l1.6 1.6M11.3 11.3l1.6 1.6M12.9 3.1l-1.6 1.6M4.7 11.3l-1.6 1.6" stroke="#6b7680" stroke-width="1.9"/></svg>Netlogon</td><td class="de">Maintains a secure channel</td><td></td><td>Manual</td></tr><tr><td><svg class="cog" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="4" fill="none" stroke="#6b7680" stroke-width="2.4"/><path d="M8 1v2.4M8 12.6V15M1 8h2.4M12.6 8H15M3.1 3.1l1.6 1.6M11.3 11.3l1.6 1.6M12.9 3.1l-1.6 1.6M4.7 11.3l-1.6 1.6" stroke="#6b7680" stroke-width="1.9"/></svg>Plug and Play</td><td class="de">Enables a computer to recognize</td><td>Running</td><td>Manual</td></tr><tr class=db><td><svg class="cog" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="4" fill="none" stroke="#6b7680" stroke-width="2.4"/><path d="M8 1v2.4M8 12.6V15M1 8h2.4M12.6 8H15M3.1 3.1l1.6 1.6M11.3 11.3l1.6 1.6M12.9 3.1l-1.6 1.6M4.7 11.3l-1.6 1.6" stroke="#6b7680" stroke-width="1.9"/></svg>postgresql-x64-18</td><td class="de">Provides relational database storage.</td><td>Running</td><td>Automatic</td></tr><tr><td><svg class="cog" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="4" fill="none" stroke="#6b7680" stroke-width="2.4"/><path d="M8 1v2.4M8 12.6V15M1 8h2.4M12.6 8H15M3.1 3.1l1.6 1.6M11.3 11.3l1.6 1.6M12.9 3.1l-1.6 1.6M4.7 11.3l-1.6 1.6" stroke="#6b7680" stroke-width="1.9"/></svg>Power</td><td class="de">Manages power policy</td><td>Running</td><td>Automatic</td></tr><tr><td><svg class="cog" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="4" fill="none" stroke="#6b7680" stroke-width="2.4"/><path d="M8 1v2.4M8 12.6V15M1 8h2.4M12.6 8H15M3.1 3.1l1.6 1.6M11.3 11.3l1.6 1.6M12.9 3.1l-1.6 1.6M4.7 11.3l-1.6 1.6" stroke="#6b7680" stroke-width="1.9"/></svg>Print Spooler</td><td class="de">This service spools print jobs</td><td>Running</td><td>Automatic</td></tr></tbody></table></div></div></li>
+<li><div class="say"><h2>With Khidmat, all three stay off</h2><p>Services are set to manual start. Khidmat never starts or stops one by itself.</p></div><div class="still"><div class="win"><div class="tb"><img src="assets/logo.svg" width="16" height="16" alt=""><span>Khidmat</span><span class="ctl" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="M0 5.5h10"/></svg><svg viewBox="0 0 10 10"><rect x=".5" y=".5" width="9" height="9" rx="1.2"/></svg><svg viewBox="0 0 10 10"><path d="M.4.4l9.2 9.2M9.6.4L.4 9.6"/></svg></span></div><img class="" src="assets/app/all-off-light.webp" width="878" height="1115" alt="The Khidmat window. PostgreSQL, MySQL and Redis are all stopped." loading="lazy"></div></div></li>
+<li><div class="say"><h2>Need MySQL? Switch it on</h2><p>The rest stay off. No permission prompt for this after set-up.</p></div><div class="still"><div class="win"><div class="tb"><img src="assets/logo.svg" width="16" height="16" alt=""><span>Khidmat</span><span class="ctl" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="M0 5.5h10"/></svg><svg viewBox="0 0 10 10"><rect x=".5" y=".5" width="9" height="9" rx="1.2"/></svg><svg viewBox="0 0 10 10"><path d="M.4.4l9.2 9.2M9.6.4L.4 9.6"/></svg></span></div><img class="" src="assets/app/mysql-on-light.webp" width="878" height="1115" alt="The same window. MySQL is running; PostgreSQL and Redis are stopped." loading="lazy"><svg class="ptr" style="--x:355;--y:216" viewBox="0 0 15 22" aria-hidden="true"><path d="M1.2 1v17.2l4.1-3.9 2.7 6.2 2.9-1.3-2.7-6h5.6z" fill="#fff" stroke="#111" stroke-width="1.2" stroke-linejoin="round"/></svg></div></div></li>
+<li><div class="say"><h2>Copy its URL into .env</h2><p>Click MySQL to see its databases, with their size and last change.</p></div><div class="still"><div class="win"><div class="tb"><img src="assets/logo.svg" width="16" height="16" alt=""><span>Khidmat</span><span class="ctl" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="M0 5.5h10"/></svg><svg viewBox="0 0 10 10"><rect x=".5" y=".5" width="9" height="9" rx="1.2"/></svg><svg viewBox="0 0 10 10"><path d="M.4.4l9.2 9.2M9.6.4L.4 9.6"/></svg></span></div><img class="" src="assets/app/mysql-dbs-light.webp" width="878" height="1115" alt="MySQL’s databases: laravel_app, shop_local and wordpress, with sizes and last changes." loading="lazy"></div><div class="mnu"><img src="assets/app/mysql-dbs-menu-light.webp" width="878" height="1115" loading="lazy" alt="The menu of shop_local, with Open in DBeaver, Copy connection URL and Edit login."></div><svg class="ptr" style="--x:300;--y:290" viewBox="0 0 15 22" aria-hidden="true"><path d="M1.2 1v17.2l4.1-3.9 2.7 6.2 2.9-1.3-2.7-6h5.6z" fill="#fff" stroke="#111" stroke-width="1.2" stroke-linejoin="round"/></svg><div class="note"><div class="tb"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="1.5" width="11" height="13" rx="1.5" fill="#fff" stroke="#59636e"/><path d="M5 5h6M5 8h6M5 11h4" stroke="#59636e"/></svg><span>.env - Notepad</span><span class="ctl" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="M0 5.5h10"/></svg><svg viewBox="0 0 10 10"><rect x=".5" y=".5" width="9" height="9" rx="1.2"/></svg><svg viewBox="0 0 10 10"><path d="M.4.4l9.2 9.2M9.6.4L.4 9.6"/></svg></span></div><pre><span>APP_ENV=local</span>
+<span>DATABASE_URL=</span><i class="caret pre"></i><span class="url">mysql://root:root@<wbr>127.0.0.1:3306/shop_local</span><i class="caret"></i></pre></div></div></li>
+<li><div class="say"><h2>Switch it off when you’re done</h2><p>One at a time, or Stop all. From the tray too.</p></div><div class="still"><div class="win"><div class="tb"><img src="assets/logo.svg" width="16" height="16" alt=""><span>Khidmat</span><span class="ctl" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="M0 5.5h10"/></svg><svg viewBox="0 0 10 10"><rect x=".5" y=".5" width="9" height="9" rx="1.2"/></svg><svg viewBox="0 0 10 10"><path d="M.4.4l9.2 9.2M9.6.4L.4 9.6"/></svg></span></div><img class="" src="assets/app/all-off-light.webp" width="878" height="1115" alt="All three services are stopped again." loading="lazy"><svg class="ptr" style="--x:355;--y:216" viewBox="0 0 15 22" aria-hidden="true"><path d="M1.2 1v17.2l4.1-3.9 2.7 6.2 2.9-1.3-2.7-6h5.6z" fill="#fff" stroke="#111" stroke-width="1.2" stroke-linejoin="round"/></svg></div></div></li>
+</ol>
+</section>
+
+<section class="sec" id="installs" tabindex="-1">
+<h2>One button installs each of them</h2>
+<div class="adds">
+ <div><dl>
+  <div><dt>PostgreSQL 18</dt><dd class="port">port 5432</dd><dd class="what">With pgvector</dd></div>
+  <div><dt>MySQL 8.4 LTS</dt><dd class="port">port 3306</dd></div>
+  <div><dt>Redis</dt><dd class="port">port 6379</dd><dd class="what">As Memurai Developer, which is Redis-compatible</dd></div>
+  <div><dt>PHP 8.4</dt><dd class="what">With Composer</dd></div>
+  <div><dt>DBeaver Community</dt><dd class="what">Opens your PostgreSQL and MySQL databases</dd></div>
+ </dl><p class="after">Windows asks for permission once for each install. Khidmat then waits in the tray, in about 14 MB of memory.</p></div>
+ <div class="win"><div class="tb"><img src="assets/logo.svg" width="16" height="16" alt=""><span>Khidmat</span><span class="ctl" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="M0 5.5h10"/></svg><svg viewBox="0 0 10 10"><rect x=".5" y=".5" width="9" height="9" rx="1.2"/></svg><svg viewBox="0 0 10 10"><path d="M.4.4l9.2 9.2M9.6.4L.4 9.6"/></svg></span></div><img class="" src="assets/app/add-installing-light.webp" width="878" height="1115" alt="Adding services in Khidmat: PostgreSQL is installing Visual Studio Build Tools, once, about 3 GB" loading="lazy"></div>
+</div>
+</section>
+
+<section class="sec" id="works">
+<h2>Will it work for me?</h2>
+<table class="fit">
+<tbody>
+<tr><th scope="row">Windows 11, 64-bit</th><td class="a">Yes</td><td></td></tr>
+<tr><th scope="row">Windows 10, 64-bit</th><td class="a">Yes</td><td>From version 1809.</td></tr>
+<tr><th scope="row">winget</th><td class="a">Needed</td><td>It comes with “App Installer” from the Microsoft Store.</td></tr>
+<tr><th scope="row">Free disk space for PostgreSQL</th><td class="a">3 GB</td><td>About that much, for its first install: pgvector is built with Visual Studio Build Tools, installed once.</td></tr>
+</tbody>
+<tbody class="no">
+<tr><th scope="row">Linux</th><td class="a">Not yet</td><td>Planned for 0.2.</td></tr>
+<tr><th scope="row">Mac</th><td class="a">No</td><td>Not planned.</td></tr>
+<tr><th scope="row">Several versions of one database, side by side</th><td class="a">No</td><td>One version of each.</td></tr>
+<tr><th scope="row">A database others reach over the network</th><td class="a">No</td><td>Every service listens on 127.0.0.1 only.</td></tr>
+</tbody>
+</table>
+</section>
+
+<section class="sec lim">
+<h2>Keep it to local work</h2>
+<div>
+ <table><caption>The logins are dev defaults</caption><thead><tr><th scope="col">Service</th><th scope="col">User</th><th scope="col">Password</th></tr></thead><tbody>
+ <tr><th scope="row">PostgreSQL</th><td>postgres</td><td>postgres</td></tr><tr><th scope="row">MySQL</th><td>root</td><td>root</td></tr><tr><th scope="row">Redis</th><td class="w" colspan="2">no password</td></tr></tbody></table>
+ <p><b>Memurai’s free edition stops every 10 days.</b> Start it again from Khidmat.</p>
+ <p><b>Quitting Khidmat leaves running services running.</b> Switch them off first if you want them off.</p>
+</div>
+</section>
+
+<section class="inst" id="install">
+<h2>Install Khidmat</h2>
+<div class="cols">
+ <div>
+  <p class="lead">It installs for you only and needs no admin rights.</p>
+  <div class="get"><a class="btn" href="https://github.com/MrErrorSan/khidmat/releases/download/v0.0.1/Khidmat-Setup-0.0.1.exe">Download for Windows</a><span>Free. Version 0.0.1, a test release, 6&nbsp;MB. <a href="https://github.com/MrErrorSan/khidmat/releases">All releases</a></span></div>
+  <details><summary>Build it from source</summary><p>With Rust 1.100, in the project’s folder:</p><pre tabindex="0">cargo build --release</pre></details>
+ </div>
+ <div>
+  <h3>Windows may warn you first</h3>
+  <p class="warn">The setup isn’t code-signed yet. Choose More info, then Run anyway.</p>
+  <div class="smart" role="img" aria-label="Two Windows dialogs titled Windows protected your PC. The pointer is on More info in the first and on Run anyway in the second.">
+   <div><b>Windows protected your PC</b>Microsoft Defender SmartScreen prevented an unrecognized app from starting. Running this app might put your PC at risk.<br><span class="spot"><u>More info</u><svg class="ptr" viewBox="0 0 15 22"><path d="M1.2 1v17.2l4.1-3.9 2.7 6.2 2.9-1.3-2.7-6h5.6z" fill="#fff" stroke="#111" stroke-width="1.2" stroke-linejoin="round"/></svg></span><i>Don’t run</i></div>
+   <div><b>Windows protected your PC</b><em>App: Khidmat-Setup-0.0.1.exe</em><em>Publisher: Unknown publisher</em><i>Don’t run</i><i class="hit">Run anyway<svg class="ptr" viewBox="0 0 15 22"><path d="M1.2 1v17.2l4.1-3.9 2.7 6.2 2.9-1.3-2.7-6h5.6z" fill="#fff" stroke="#111" stroke-width="1.2" stroke-linejoin="round"/></svg></i></div>
+  </div>
+ </div>
+</div>
+</section>
+</main>
+<footer>
+<span lang="ur" dir="rtl">خدمت</span>
+<div><p class="big">Khidmat is Urdu for service.</p>
+<p>Free software under the GPL. <a href="https://github.com/MrErrorSan/khidmat">Source on GitHub</a></p>
+<p class="s">An independent project, not affiliated with PostgreSQL, Oracle, Redis, Memurai, DBeaver, PHP or Microsoft. Their names are their owners’ trademarks.</p></div>
+</footer>
+<template id="extra"><div class="now" aria-hidden="true"><div>PostgreSQL<span></span></div><div>MySQL<span></span></div><div>Redis<span></span></div></div><div class="win live svc"><div class="tb"><svg class="gear" viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.4" cy="6.4" r="3.6" fill="none" stroke="#6b7680" stroke-width="2.2"/><path d="M6.4.6v2M6.4 10.2v2M.6 6.4h2M10.2 6.4h2M2.3 2.3l1.4 1.4M9.1 9.1l1.4 1.4M10.5 2.3L9.1 3.7M3.7 9.1l-1.4 1.4" stroke="#6b7680" stroke-width="1.7"/><circle cx="11.8" cy="11.8" r="2.1" fill="none" stroke="#9aa5ae" stroke-width="1.7"/><path d="M11.8 8.4v1.2M11.8 14v1.2M8.4 11.8h1.2M14 11.8h1.2" stroke="#9aa5ae" stroke-width="1.3"/></svg><span>Services</span><span class="ctl" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="M0 5.5h10"/></svg><svg viewBox="0 0 10 10"><rect x=".5" y=".5" width="9" height="9" rx="1.2"/></svg><svg viewBox="0 0 10 10"><path d="M.4.4l9.2 9.2M9.6.4L.4 9.6"/></svg></span></div><div class="menu" aria-hidden="true"><span>File</span><span>Action</span><span>View</span><span>Help</span></div><div class="loc"><svg class="gear" viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.4" cy="6.4" r="3.6" fill="none" stroke="#6b7680" stroke-width="2.2"/><path d="M6.4.6v2M6.4 10.2v2M.6 6.4h2M10.2 6.4h2M2.3 2.3l1.4 1.4M9.1 9.1l1.4 1.4M10.5 2.3L9.1 3.7M3.7 9.1l-1.4 1.4" stroke="#6b7680" stroke-width="1.7"/><circle cx="11.8" cy="11.8" r="2.1" fill="none" stroke="#9aa5ae" stroke-width="1.7"/><path d="M11.8 8.4v1.2M11.8 14v1.2M8.4 11.8h1.2M14 11.8h1.2" stroke="#9aa5ae" stroke-width="1.3"/></svg>Services (Local)</div><table class="list"><thead><tr><th>Name</th><th class="de">Description</th><th>Status</th><th>Startup Type</th></tr></thead><tbody><tr class=db><td><svg class="cog" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="4" fill="none" stroke="#6b7680" stroke-width="2.4"/><path d="M8 1v2.4M8 12.6V15M1 8h2.4M12.6 8H15M3.1 3.1l1.6 1.6M11.3 11.3l1.6 1.6M12.9 3.1l-1.6 1.6M4.7 11.3l-1.6 1.6" stroke="#6b7680" stroke-width="1.9"/></svg>Memurai</td><td class="de">This service runs the Memurai server</td><td>Running</td><td>Automatic</td></tr><tr><td><svg class="cog" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="4" fill="none" stroke="#6b7680" stroke-width="2.4"/><path d="M8 1v2.4M8 12.6V15M1 8h2.4M12.6 8H15M3.1 3.1l1.6 1.6M11.3 11.3l1.6 1.6M12.9 3.1l-1.6 1.6M4.7 11.3l-1.6 1.6" stroke="#6b7680" stroke-width="1.9"/></svg>Microsoft Account Sign-in Assistant</td><td class="de">Enables user sign-in</td><td></td><td>Manual</td></tr><tr class=db><td><svg class="cog" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="4" fill="none" stroke="#6b7680" stroke-width="2.4"/><path d="M8 1v2.4M8 12.6V15M1 8h2.4M12.6 8H15M3.1 3.1l1.6 1.6M11.3 11.3l1.6 1.6M12.9 3.1l-1.6 1.6M4.7 11.3l-1.6 1.6" stroke="#6b7680" stroke-width="1.9"/></svg>MySQL84</td><td class="de"></td><td>Running</td><td>Automatic</td></tr><tr><td><svg class="cog" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="4" fill="none" stroke="#6b7680" stroke-width="2.4"/><path d="M8 1v2.4M8 12.6V15M1 8h2.4M12.6 8H15M3.1 3.1l1.6 1.6M11.3 11.3l1.6 1.6M12.9 3.1l-1.6 1.6M4.7 11.3l-1.6 1.6" stroke="#6b7680" stroke-width="1.9"/></svg>Netlogon</td><td class="de">Maintains a secure channel</td><td></td><td>Manual</td></tr><tr><td><svg class="cog" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="4" fill="none" stroke="#6b7680" stroke-width="2.4"/><path d="M8 1v2.4M8 12.6V15M1 8h2.4M12.6 8H15M3.1 3.1l1.6 1.6M11.3 11.3l1.6 1.6M12.9 3.1l-1.6 1.6M4.7 11.3l-1.6 1.6" stroke="#6b7680" stroke-width="1.9"/></svg>Plug and Play</td><td class="de">Enables a computer to recognize</td><td>Running</td><td>Manual</td></tr><tr class=db><td><svg class="cog" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="4" fill="none" stroke="#6b7680" stroke-width="2.4"/><path d="M8 1v2.4M8 12.6V15M1 8h2.4M12.6 8H15M3.1 3.1l1.6 1.6M11.3 11.3l1.6 1.6M12.9 3.1l-1.6 1.6M4.7 11.3l-1.6 1.6" stroke="#6b7680" stroke-width="1.9"/></svg>postgresql-x64-18</td><td class="de">Provides relational database storage.</td><td>Running</td><td>Automatic</td></tr><tr><td><svg class="cog" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="4" fill="none" stroke="#6b7680" stroke-width="2.4"/><path d="M8 1v2.4M8 12.6V15M1 8h2.4M12.6 8H15M3.1 3.1l1.6 1.6M11.3 11.3l1.6 1.6M12.9 3.1l-1.6 1.6M4.7 11.3l-1.6 1.6" stroke="#6b7680" stroke-width="1.9"/></svg>Power</td><td class="de">Manages power policy</td><td>Running</td><td>Automatic</td></tr><tr><td><svg class="cog" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="4" fill="none" stroke="#6b7680" stroke-width="2.4"/><path d="M8 1v2.4M8 12.6V15M1 8h2.4M12.6 8H15M3.1 3.1l1.6 1.6M11.3 11.3l1.6 1.6M12.9 3.1l-1.6 1.6M4.7 11.3l-1.6 1.6" stroke="#6b7680" stroke-width="1.9"/></svg>Print Spooler</td><td class="de">This service spools print jobs</td><td>Running</td><td>Automatic</td></tr></tbody></table></div><div class="note live"><div class="tb"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="1.5" width="11" height="13" rx="1.5" fill="#fff" stroke="#59636e"/><path d="M5 5h6M5 8h6M5 11h4" stroke="#59636e"/></svg><span>.env - Notepad</span><span class="ctl" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="M0 5.5h10"/></svg><svg viewBox="0 0 10 10"><rect x=".5" y=".5" width="9" height="9" rx="1.2"/></svg><svg viewBox="0 0 10 10"><path d="M.4.4l9.2 9.2M9.6.4L.4 9.6"/></svg></span></div><pre><span>APP_ENV=local</span>
+<span>DATABASE_URL=</span><i class="caret pre"></i><span class="url">mysql://root:root@<wbr>127.0.0.1:3306/shop_local</span><i class="caret"></i></pre></div><div class="mnu live"><img src="assets/app/mysql-dbs-menu-light.webp" width="878" height="1115" alt=""></div><div class="rip" aria-hidden="true"></div><svg class="ptr" viewBox="0 0 15 22" aria-hidden="true"><path d="M1.2 1v17.2l4.1-3.9 2.7 6.2 2.9-1.3-2.7-6h5.6z" fill="#fff" stroke="#111" stroke-width="1.2" stroke-linejoin="round"/></svg></template>
+<template id="layers"><img class="l" src="assets/app/all-off-light.webp" width="878" height="1115" alt="" data-l="all-off" loading="eager"><img class="l" src="assets/app/mysql-starting-light.webp" width="878" height="1115" alt="" data-l="mysql-starting" loading="eager"><img class="l" src="assets/app/mysql-dbs-light.webp" width="878" height="1115" alt="" data-l="mysql-dbs" loading="eager"><img class="l" src="assets/app/mysql-dbs-copied-light.webp" width="878" height="1115" alt="" data-l="mysql-dbs-copied" loading="eager"></template>
+<script>
+if(document.documentElement.classList.contains('move')){(()=>{
+const q=(s,r=document)=>r.querySelector(s),root=document.documentElement,story=q('.story'),stage=q('.stage'),app=q('.app'),slot=q('.slot'),h1=q('h1'),pitch=q('.pitch');
+app.append(q('#layers').content);stage.append(q('#extra').content,q('.steps'));
+const svc=q('.live.svc'),note=q('.note.live'),menu=q('.mnu.live'),ptr=q('.stage>.ptr'),rip=q('.rip'),steps=[...stage.querySelectorAll('.steps li')],url=q('.url',note),caret=q('.url+.caret',note),pre=q('.pre',note),now=q('.now'),names=[...now.children],layers=[...app.querySelectorAll('.l')];
+// From the "starting" picture only MySQL's row and the Stop all button are shown: in that capture PostgreSQL is on too.
+const start=layers.find(l=>l.dataset.l=='mysql-starting');start.style.clipPath='polygon(60% 2%,80% 2%,80% 8.6%,60% 8.6%,60% 27.9%,98% 27.9%,98% 38.4%,4% 38.4%,4% 27.9%,60% 27.9%)';
+const part=x=>Math.max(0,Math.min(1,x)),ease=(a,b,x)=>{const t=part((x-a)/(b-a));return t*t*(3-2*t)};
+// The story, in seconds: where each step comes to rest, and the moves that finish once begun.
+const REST=[0,1.35,2.6,4.2,7.4,9.1],END=REST.at(-1);
+const MOVES=[[.02,1.2],[1.42,2.5],[2.65,4.05],[4.25,7.3],[7.45,8.9]];
+const SAY=[.45,1.95,2.65,4.3,7.95];
+// Every change comes just after the click that causes it.
+const CLICK=[[2,'x'],[3.2,'sw'],[4.75,'row'],[5.5,'dots'],[6.1,'copy'],[6.77,'env'],[7.95,'back'],[8.65,'sw']];
+const SHOW=[[0,'mysql-on'],[1.1,'all-off'],[3.27,'mysql-starting'],[3.95,'mysql-on'],[4.82,'mysql-dbs'],[6.17,'mysql-dbs-copied'],[8.02,'mysql-on'],[8.75,'all-off']];
+const PATH=[[1.42,1.9,'x'],[2.24,2.48,'idle'],[2.7,3.1,'sw'],[4.3,4.65,'row'],[5.05,5.4,'dots'],[5.68,6,'copy'],[6.3,6.7,'env'],[7.05,7.28,'by'],[7.5,7.85,'back'],[8.15,8.55,'sw']];
+const SPOT={from:[215,300],x:[417,16],sw:[352,218],idle:[250,112],row:[236,214],dots:[400,217],copy:[300,290],back:[24,61]};
+let G,at={};
+function measure(){
+  const W=stage.clientWidth,H=stage.clientHeight,R=stage.getBoundingClientRect(),S=slot.getBoundingClientRect(),wide=W>=960,m=parseFloat(getComputedStyle(q('.hello')).paddingLeft);
+  const hx=S.left-R.left,hy=S.top-R.top,u=S.width/440,nh=now.offsetHeight;let s,x=m,y,nx,ny,by;
+  if(wide){
+    s=Math.min((H-nh-104)/322,(W-2*m)*.54/440,1.9);
+    const free=H-322*s-nh-40;y=Math.max(14,free*.28);by=y+322*s+Math.min(72,Math.max(32,free*.4));
+    const l=x+440*s+W*.035;steps.forEach(e=>e.style.cssText=`left:${l}px;top:${y}px;width:${W-m-l}px`);
+    note.style.setProperty('--u',Math.max(1,s*.72)+'px');note.style.width=Math.min(W-m-l,s*460)+'px';nx=l;ny=y+322*s-note.offsetHeight;
+  }else{
+    steps.forEach(e=>e.style.cssText=`left:${m}px;top:14px;width:${W-2*m}px`);
+    y=Math.max(...steps.map(e=>e.offsetHeight))+32;
+    note.style.setProperty('--u','1px');note.style.width=W-2*m+'px';
+    s=Math.min((W<560?W-12:W-2*m)/440,(H-y-30-Math.max(nh+44,note.offsetHeight+66))/322);if(W<560)x=(W-440*s)/2;by=y+322*s+(W<560?22:32);
+    nx=m;ny=y+322*s+27*s;
+  }
+  now.style.cssText=`left:${m}px;top:${by}px;width:${W-2*m}px`;
+  svc.style.setProperty('--u',s+'px');menu.style.setProperty('--u',s+'px');
+  svc.style.left=x+'px';svc.style.top=y+'px';menu.style.left=x+208*s+'px';menu.style.top=y+236*s+'px';note.style.left=nx+'px';note.style.top=ny+'px';
+  G={hx,hy,u,s,x,y,wide};
+  for(const k in SPOT)at[k]=[x+SPOT[k][0]*s,y+SPOT[k][1]*s];
+  const p=q('pre',note);at.env=[nx+note.clientWidth*.42,ny+p.offsetTop+p.offsetHeight*.44];at.by=[at.env[0]+40,ny+note.offsetHeight-12];
+}
+// t: the time in the story. z: 0 while the window stands under the headline, 1 in the story. still: shown without the pointer.
+let t=0,goal=0,z=0,last=0,frame=0,rung=-1,still=false,top=0,before=scrollY;
+const vis=(e,o)=>{e.style.opacity=o;e.style.visibility=o>.01?'visible':'hidden'};
+function draw(){
+  const e=ease(0,1,z),k=1+(G.s/G.u-1)*e;app.style.transform=`translate(${(G.x-G.hx)*e}px,${(G.y-G.hy)*e}px) scale(${k})`;
+  const o=1-ease(0,.55,z);vis(h1,o);vis(pitch,o);
+  // Windows opens and closes a window by scaling it a little.
+  const w=ease(.66,.86,t)*(1-ease(2.08,2.26,t));vis(svc,w);svc.style.transform=`scale(${.94+.06*w})`;svc.style.transformOrigin='50% 50%';svc.classList.toggle('dim',t>.98);
+  const n=ease(4.35,4.5,t)*(1-ease(7.5,7.64,t));vis(note,n);now.style.opacity=G.wide?'':1-n;url.style.visibility=t>=6.97?'':'hidden';caret.style.visibility=t>=6.97?'':'hidden';pre.style.visibility=t>=6.8&&t<6.97?'visible':'hidden';
+  vis(menu,ease(5.57,5.65,t)*(1-ease(6.17,6.24,t)));
+  const show=SHOW.findLast(a=>t>=a[0])[1];layers.forEach(l=>l.classList.toggle('on',l.dataset.l==show||(show=='mysql-starting'&&l.dataset.l=='all-off')));start.style.zIndex=2;
+  const run=t<.78?[0,2,0]:t<2.12?[2,2,2]:t<3.27?[0,0,0]:t<3.95?[0,1,0]:t<8.75?[0,2,0]:[0,0,0];names.forEach((e,i)=>{e.classList.toggle('is',run[i]==2);const w=['off','starting','running'][run[i]],x=e.lastChild;if(x.textContent!=w)x.textContent=w});
+  const i=SAY.findLastIndex(a=>t>=a);steps.forEach((s,j)=>s.classList.toggle('on',i==j));
+  let p=at.from;for(const[a,b,to]of PATH){if(t<a)break;const m=ease(a,b,t),d=at[to];p=[p[0]+(d[0]-p[0])*m,p[1]+(d[1]-p[1])*m]}
+  const c=CLICK.findLastIndex(a=>t>=a[0]),down=c>=0&&t<CLICK[c][0]+.12;
+  ptr.style.opacity=!still&&t>1.42&&t<9?1:0;ptr.style.transform=`translate(${p[0]-1}px,${p[1]-1}px) scale(${down?.84:1})`;
+  if(c!=rung){rip.classList.remove('go');if(!still&&c>rung&&c>=0){const d=at[CLICK[c][1]];rip.style.transform=`translate(${d[0]}px,${d[1]}px)`;void rip.offsetWidth;rip.classList.add('go')}rung=c}
+  root.classList.toggle('playing',t>.4);
+}
+function tick(n){
+  frame=0;const dt=Math.min(.05,(n-last)/1000||0);last=n;
+  // The further behind the scrolling, the faster it plays.
+  t=Math.min(goal,t+dt*Math.min(6,Math.max(1,(goal-t)*1.5)));
+  const zg=t>0?1:0;z=zg>z?Math.min(1,z+dt*2):Math.max(zg,z-dt*3);draw();
+  if(t<goal||z!=zg)soon();
+}
+function soon(){frame||=requestAnimationFrame(n=>{if(n-last>200)last=n-16;tick(n)})}
+// Each step gets an equal share of the scroll and rests for its last quarter.
+const N=REST.length-1,where=()=>part(scrollY/(story.offsetHeight-stage.offsetHeight))*N;
+const timeAt=v=>{const i=Math.min(N-1,Math.floor(v)),a=REST[i]+(REST[i+1]-REST[i])*part((v-i)/.75);return MOVES.find(([b,c])=>a>b&&a<c)?.[1]??a};
+// Shows a step finished, as a still picture. Used on the way up, past the end, and when the page opens part-way down.
+function show(v){const i=Math.min(N,Math.floor(v)+(v%1>.12?1:0));if(t==REST[i]&&goal==t)return;stage.classList.add('quick');still=true;t=goal=REST[i];soon()}
+function follow(){
+  const y=scrollY,v=where();
+  if(y>=before)top=y;before=y;
+  if(y<top-24){if(REST[Math.min(N,Math.floor(v)+(v%1>.12?1:0))]<goal)show(v);return}
+  if(y>story.offsetHeight-stage.offsetHeight*.55){if(t<END)show(N);return}
+  const g=timeAt(v);if(g>goal){goal=g;if(still){still=false;stage.classList.remove('quick')}soon()}
+}
+addEventListener('scroll',follow,{passive:true});
+addEventListener('resize',()=>{measure();draw()});
+measure();if(scrollY>0){show(where());z=1}draw();document.fonts.ready.then(()=>{measure();draw()});
+})()}
+</script>
+</body>
+</html>
